@@ -182,6 +182,30 @@ export async function getMessages(
 }
 
 /**
+ * Mark a message as read by removing the UNREAD label.
+ */
+export async function markMessageAsRead(
+  accessToken: string,
+  messageId: string,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      removeLabelIds: ['UNREAD'],
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
  * Transform a raw Gmail API message into our app's Email type.
  */
 function parseGmailMessage(msg: GmailMessage): Email {
