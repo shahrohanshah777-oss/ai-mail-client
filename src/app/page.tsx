@@ -1,16 +1,68 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { EmailList } from '@/components/mail/email-list';
 import { EmailDetail } from '@/components/mail/email-detail';
 import { ChatSidebar } from '@/components/chat/chat-sidebar';
-import { mockEmails, mockFolders } from '@/lib/mock-data';
+import { mockFolders } from '@/lib/mock-data';
+import { fetchEmailsAction } from '@/app/actions/mail';
+import { Email } from '@/types/email';
 
 export default function Home() {
   const [activeFolder, setActiveFolder] = useState('inbox');
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(true);
+  
+  const [emails, setEmails] = useState<Email[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // Pagination state
+  const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
+  const [isFetchingMore, setIsFetchingMore] = useState(false);
+
+  // Fetch initial emails when the active folder changes
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoading(true);
+    setNextPageToken(undefined);
+    
+    fetchEmailsAction(activeFolder)
+      .then((data) => {
+        if (isMounted) {
+          setEmails(data.emails);
+          setNextPageToken(data.nextPageToken);
+          setIsLoading(false);
+          // Auto-select the first email if we have data
+          if (data.emails.length > 0) {
+            setSelectedEmailId(data.emails[0].id);
+          }
+        }
+      })
+      .catch((err) => {
+        console.error(err);
+        if (isMounted) setIsLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeFolder]);
+
+  const handleLoadMore = async () => {
+    if (!nextPageToken || isFetchingMore) return;
+    
+    setIsFetchingMore(true);
+    try {
+      const data = await fetchEmailsAction(activeFolder, nextPageToken);
+      setEmails((prev) => [...prev, ...data.emails]);
+      setNextPageToken(data.nextPageToken);
+    } catch (error) {
+      console.error('Failed to load more emails', error);
+    } finally {
+      setIsFetchingMore(false);
+    }
+  };
 
   const activeFolderName = useMemo(
     () => mockFolders.find((f) => f.id === activeFolder)?.name ?? 'Inbox',
@@ -18,12 +70,11 @@ export default function Home() {
   );
 
   const selectedEmail = useMemo(
-    () => mockEmails.find((e) => e.id === selectedEmailId) ?? null,
-    [selectedEmailId],
+    () => emails.find((e) => e.id === selectedEmailId) ?? null,
+    [selectedEmailId, emails],
   );
 
   const handleComposeClick = () => {
-    // Placeholder: will open compose modal in Commit 8
     console.log('Compose clicked');
   };
 
@@ -42,10 +93,14 @@ export default function Home() {
       {/* Center: Email List */}
       <div className="w-80 shrink-0 lg:w-96">
         <EmailList
-          emails={mockEmails}
+          emails={emails}
           selectedEmailId={selectedEmailId}
           onSelectEmail={setSelectedEmailId}
           folderName={activeFolderName}
+          isLoading={isLoading}
+          hasNextPage={!!nextPageToken}
+          isFetchingMore={isFetchingMore}
+          onLoadMore={handleLoadMore}
         />
       </div>
 

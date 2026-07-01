@@ -1,0 +1,252 @@
+import { Email } from '@/types/email';
+
+const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
+
+/**
+ * Parse a Gmail API header array to extract a specific header value.
+ */
+function getHeader(
+  headers: Array<{ name: string; value: string }>,
+  name: string,
+): string {
+  return headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? '';
+}
+
+/**
+ * Parse "From" or "To" header value into { name, email }.
+ * Handles formats like:
+ *   - "John Doe <john@example.com>"
+ *   - "john@example.com"
+ *   - "<john@example.com>"
+ */
+function parseEmailAddress(raw: string): { name: string; email: string } {
+  const match = raw.match(/^(?:"?(.+?)"?\s*)?<?([^\s<>]+@[^\s<>]+)>?$/);
+  if (match) {
+    return {
+      name: match[1]?.trim() || match[2],
+      email: match[2],
+    };
+  }
+  return { name: raw, email: raw };
+}
+
+/**
+ * Decode a base64url-encoded string (used by Gmail API for message bodies).
+ */
+function decodeBase64Url(data: string): string {
+  const base64 = data.replace(/-/g, '+').replace(/_/g, '/');
+  return Buffer.from(base64, 'base64').toString('utf-8');
+}
+
+/**
+ * Recursively walk the MIME tree to extract the email body.
+ * Prefers text/html over text/plain.
+ */
+function extractBody(
+  payload: GmailPayload,
+): { html: string; plain: string } {
+  let html = '';
+  let plain = '';
+
+  if (payload.body?.data) {
+    const decoded = decodeBase64Url(payload.body.data);
+    if (payload.mimeType === 'text/html') {
+      html = decoded;
+    } else if (payload.mimeType === 'text/plain') {
+      plain = decoded;
+    }
+  }
+
+  if (payload.parts) {
+    for (const part of payload.parts) {
+      const result = extractBody(part);
+      if (result.html) html = result.html;
+      if (result.plain && !plain) plain = result.plain;
+    }
+  }
+
+  return { html, plain };
+}
+
+/**
+ * Convert plain text to simple HTML by escaping entities and converting newlines.
+ */
+function plainTextToHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\n/g, '<br/>');
+}
+
+// ─── Gmail API response types ─────────────────────────────────
+
+interface GmailPayload {
+  mimeType: string;
+  headers: Array<{ name: string; value: string }>;
+  body?: { data?: string; size?: number };
+  parts?: GmailPayload[];
+  filename?: string;
+}
+
+interface GmailMessage {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  snippet: string;
+  payload: GmailPayload;
+  internalDate: string;
+}
+
+interface GmailListResponse {
+  messages?: Array<{ id: string; threadId: string }>;
+  nextPageToken?: string;
+  resultSizeEstimate?: number;
+}
+
+// ─── Public API ───────────────────────────────────────────────
+
+/**
+ * Fetch a list of email message IDs from the user's mailbox.
+ */
+export async function listMessages(
+  accessToken: string,
+  options: {
+    labelIds?: string[];
+    maxResults?: number;
+    pageToken?: string;
+    q?: string;
+  } = {},
+): Promise<GmailListResponse> {
+  const params = new URLSearchParams();
+
+  if (options.labelIds?.length) {
+    options.labelIds.forEach((id) => params.append('labelIds', id));
+  }
+  if (options.maxResults) {
+    params.set('maxResults', String(options.maxResults));
+  }
+  if (options.pageToken) {
+    params.set('pageToken', options.pageToken);
+  }
+  if (options.q) {
+    params.set('q', options.q);
+  }
+
+  const res = await fetch(`${GMAIL_API_BASE}/messages?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch a single email message with full body content.
+ */
+export async function getMessage(
+  accessToken: string,
+  messageId: string,
+): Promise<Email> {
+  const res = await fetch(
+    `${GMAIL_API_BASE}/messages/${messageId}?format=full`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+
+  const msg: GmailMessage = await res.json();
+  return parseGmailMessage(msg);
+}
+
+/**
+ * Fetch multiple messages in parallel (used after listMessages).
+ */
+export async function getMessages(
+  accessToken: string,
+  messageIds: string[],
+): Promise<Email[]> {
+  const emails = await Promise.all(
+    messageIds.map((id) => getMessage(accessToken, id)),
+  );
+  return emails;
+}
+
+/**
+ * Transform a raw Gmail API message into our app's Email type.
+ */
+function parseGmailMessage(msg: GmailMessage): Email {
+  const headers = msg.payload.headers;
+  const fromRaw = getHeader(headers, 'From');
+  const toRaw = getHeader(headers, 'To');
+  const subject = getHeader(headers, 'Subject') || '(no subject)';
+  const date = getHeader(headers, 'Date');
+
+  const from = parseEmailAddress(fromRaw);
+
+  // "To" can contain multiple comma-separated addresses
+  const to = toRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(parseEmailAddress);
+
+  // Extract the email body
+  const { html, plain } = extractBody(msg.payload);
+  const body = html || plainTextToHtml(plain);
+
+  // Check for attachments by looking at parts with filenames
+  const hasAttachments = checkForAttachments(msg.payload);
+
+  return {
+    id: msg.id,
+    threadId: msg.threadId,
+    from,
+    to: to.length > 0 ? to : [{ name: '', email: '' }],
+    subject,
+    snippet: msg.snippet,
+    body,
+    date: new Date(date || Number(msg.internalDate)).toISOString(),
+    isRead: !msg.labelIds?.includes('UNREAD'),
+    isStarred: msg.labelIds?.includes('STARRED') ?? false,
+    labels: msg.labelIds ?? [],
+    hasAttachments,
+  };
+}
+
+/**
+ * Recursively check if any MIME part has an attachment.
+ */
+function checkForAttachments(payload: GmailPayload): boolean {
+  if (payload.filename && payload.filename.length > 0) {
+    return true;
+  }
+  if (payload.parts) {
+    return payload.parts.some(checkForAttachments);
+  }
+  return false;
+}
+
+/**
+ * Map our sidebar folder IDs to Gmail label IDs.
+ */
+export function folderToGmailLabel(folderId: string): string[] {
+  const mapping: Record<string, string[]> = {
+    inbox: ['INBOX'],
+    sent: ['SENT'],
+    drafts: ['DRAFT'],
+    starred: ['STARRED'],
+    archive: [],           // no label filter = all mail
+    trash: ['TRASH'],
+  };
+  return mapping[folderId] ?? ['INBOX'];
+}
