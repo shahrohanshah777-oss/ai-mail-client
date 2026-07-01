@@ -14,6 +14,8 @@ interface EmailListProps {
   hasNextPage?: boolean;
   isFetchingMore?: boolean;
   onLoadMore?: () => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
 }
 
 export function EmailList({
@@ -25,6 +27,8 @@ export function EmailList({
   hasNextPage = false,
   isFetchingMore = false,
   onLoadMore,
+  searchQuery = '',
+  onSearchChange,
 }: EmailListProps) {
   return (
     <div className="flex h-full w-full flex-col border-r border-border bg-background">
@@ -41,6 +45,8 @@ export function EmailList({
           <input
             type="text"
             placeholder="Search emails..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange?.(e.target.value)}
             className="w-full rounded-lg border border-input bg-muted/50 py-2 pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
           />
         </div>
