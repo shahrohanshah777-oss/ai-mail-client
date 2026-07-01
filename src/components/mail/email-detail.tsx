@@ -11,46 +11,10 @@ import {
   ArrowLeft,
   Mail,
 } from 'lucide-react';
+import DOMPurify from 'isomorphic-dompurify';
 import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
-
-function formatFullDate(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-}
-
-function getAvatarColor(name: string): string {
-  const colors = [
-    'from-blue-500 to-indigo-600',
-    'from-emerald-500 to-teal-600',
-    'from-amber-500 to-orange-600',
-    'from-purple-500 to-violet-600',
-    'from-pink-500 to-rose-600',
-    'from-cyan-500 to-sky-600',
-  ];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return colors[Math.abs(hash) % colors.length];
-}
+import { getInitials, getAvatarColor, formatFullDate } from '@/lib/format';
 
 interface EmailDetailProps {
   email: Email | null;
@@ -163,7 +127,7 @@ export function EmailDetail({ email, onBack }: EmailDetailProps) {
         )}
         <div
           className="prose prose-sm max-w-none text-foreground/90 prose-headings:text-foreground prose-a:text-primary prose-strong:text-foreground"
-          dangerouslySetInnerHTML={{ __html: email.body }}
+          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(email.body) }}
         />
       </div>
 
