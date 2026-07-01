@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import {
   Inbox,
   Send,
@@ -10,10 +9,14 @@ import {
   Trash2,
   Bot,
   PenSquare,
+  LogOut,
+  LogIn,
   type LucideIcon,
 } from 'lucide-react';
+import { useSession, signOut, signIn } from 'next-auth/react';
 import { mockFolders } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
+import { getInitials } from '@/lib/format';
 
 const iconMap: Record<string, LucideIcon> = {
   inbox: Inbox,
@@ -31,6 +34,9 @@ interface SidebarNavProps {
 }
 
 export function SidebarNav({ activeFolder, onFolderChange, onComposeClick }: SidebarNavProps) {
+  const { data: session } = useSession();
+  const user = session?.user;
+
   return (
     <aside className="flex h-full w-60 flex-col border-r border-border bg-sidebar">
       {/* Logo / Brand */}
@@ -90,18 +96,39 @@ export function SidebarNav({ activeFolder, onFolderChange, onComposeClick }: Sid
         })}
       </nav>
 
-      {/* User avatar placeholder */}
+      {/* User profile from session */}
       <div className="border-t border-border p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary text-xs font-bold text-primary-foreground">
-            R
+          {user?.image ? (
+            <img
+              src={user.image}
+              alt={user.name || 'User'}
+              className="h-8 w-8 rounded-full"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary text-xs font-bold text-primary-foreground">
+              {user?.name ? getInitials(user.name) : '?'}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-foreground">
+              {user?.name || 'Not signed in'}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {user?.email || ''}
+            </p>
           </div>
-          <div className="flex-1 truncate">
-            <p className="truncate text-sm font-medium text-foreground">Rohan Shah</p>
-            <p className="truncate text-xs text-muted-foreground">me@example.com</p>
-          </div>
+          <button
+            onClick={() => (user ? signOut() : signIn('google'))}
+            className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title={user ? 'Sign out' : 'Sign in'}
+          >
+            {user ? <LogOut className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+          </button>
         </div>
       </div>
     </aside>
   );
 }
+
