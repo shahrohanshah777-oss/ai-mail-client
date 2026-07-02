@@ -99,3 +99,54 @@ Summary:`,
     return 'Failed to generate summary. Please try again.';
   }
 }
+
+export async function generateQuickRepliesAction(email: {
+  subject: string;
+  sender: string;
+  body: string;
+}): Promise<string[]> {
+  try {
+    const plainBody = email.body
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const { text } = await generateText({
+      model: ollama('minimax-m3:cloud'),
+      prompt: `You are an AI assistant that suggests quick replies for emails. Generate 3 short, contextually appropriate quick reply suggestions for the following email.
+Keep each reply under a sentence or two. They should be natural, varied (e.g. one positive, one neutral/negative, one asking for clarification), and ready to send.
+Output ONLY valid JSON containing an array of strings. Do NOT wrap it in markdown block quotes.
+
+From: ${email.sender}
+Subject: ${email.subject}
+Body:
+${plainBody.substring(0, 3000)}
+
+Format your response EXACTLY like this:
+{
+  "replies": [
+    "Sounds great, thanks!",
+    "I'm not available then, can we reschedule?",
+    "Could you provide more details?"
+  ]
+}`,
+    });
+
+    let jsonStr = text.trim();
+    jsonStr = jsonStr.replace(/<mm:think>[\s\S]*?(<\/mm:think>|$)/g, '').trim();
+    if (jsonStr.startsWith('\`\`\`json')) {
+      jsonStr = jsonStr.replace(/^\`\`\`json\n?/, '').replace(/\n?\`\`\`$/, '');
+    } else if (jsonStr.startsWith('\`\`\`')) {
+      jsonStr = jsonStr.replace(/^\`\`\`\n?/, '').replace(/\n?\`\`\`$/, '');
+    }
+
+    const object = JSON.parse(jsonStr);
+    return object.replies || [];
+  } catch (error) {
+    console.error('[AI Action] Failed to generate quick replies:', error);
+    return [];
+  }
+}

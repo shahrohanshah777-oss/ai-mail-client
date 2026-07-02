@@ -147,6 +147,19 @@ export default function Home() {
     setComposeOpen(true);
   };
 
+  const handleQuickReply = (email: Email, text: string) => {
+    const quotedBody = `\n\n---\nOn ${new Date(email.date).toLocaleString()}, ${email.from.name} <${email.from.email}> wrote:\n\n${email.snippet}`;
+    setComposeData({
+      to: email.from.email,
+      subject: email.subject.startsWith('Re:') ? email.subject : `Re: ${email.subject}`,
+      body: text + quotedBody,
+      inReplyTo: email.messageId,
+      references: email.messageId,
+      threadId: email.threadId,
+    });
+    setComposeOpen(true);
+  };
+
   return (
     <div className="relative flex h-full">
       {/* Left: Sidebar Navigation */}
@@ -180,8 +193,10 @@ export default function Home() {
       {/* Center-Right: Email Detail */}
       <EmailDetail
         email={selectedEmail}
+        onBack={() => setSelectedEmailId(null)}
         onReply={handleReply}
         onForward={handleForward}
+        onQuickReply={handleQuickReply}
       />
 
       {/* Right: AI Chat Sidebar */}

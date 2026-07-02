@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useQuickReplies } from '@/hooks/useQuickReplies';
 
 import {
   Reply,
@@ -41,15 +42,18 @@ interface EmailDetailProps {
   onBack?: () => void;
   onReply?: (email: Email) => void;
   onForward?: (email: Email) => void;
+  onQuickReply?: (email: Email, text: string) => void;
 }
 
-export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailProps) {
+export function EmailDetail({ email, onBack, onReply, onForward, onQuickReply }: EmailDetailProps) {
   const { setEmails, setSelectedEmailId } = useEmailStore();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [isSummaryCollapsed, setIsSummaryCollapsed] = useState(false);
+
+  const { replies: quickReplies, isGenerating: isGeneratingReplies } = useQuickReplies(email);
 
   // Reset summary when switching to a different email
   useEffect(() => {
@@ -325,6 +329,36 @@ export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailPr
           className="prose prose-sm max-w-none text-foreground/90 prose-headings:text-foreground prose-a:text-primary prose-strong:text-foreground"
           dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(email.body) }}
         />
+
+        {/* AI Quick Replies */}
+        {(quickReplies.length > 0 || isGeneratingReplies) && (
+          <div className="mt-8 border-t border-border pt-6">
+            <div className="mb-3 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium text-foreground">Suggested replies</span>
+            </div>
+            
+            {isGeneratingReplies ? (
+              <div className="flex gap-2">
+                {[1, 2, 3].map(i => (
+                  <div key={i} className="h-9 w-32 animate-pulse rounded-full bg-primary/10" />
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {quickReplies.map((reply, i) => (
+                  <button
+                    key={i}
+                    onClick={() => onQuickReply?.(email, reply)}
+                    className="rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-sm text-primary transition-colors hover:bg-primary/15"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
