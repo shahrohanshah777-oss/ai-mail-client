@@ -178,14 +178,19 @@ Contextual Command Guidelines:
           description: 'Archive a specific email.',
           inputSchema: z.object({ emailId: z.string() }),
         }),
+        deleteEmail: tool({
+          description: 'Delete a specific email by moving it to the bin (trash).',
+          inputSchema: z.object({ emailId: z.string() }),
+        }),
+        restoreEmail: tool({
+          description: 'Restore a deleted email from the bin back to the inbox.',
+          inputSchema: z.object({ emailId: z.string() }),
+        }),
         markAsRead: tool({
           description: 'Toggle the read status of an email (mark as read).',
           inputSchema: z.object({ emailId: z.string() }),
         }),
-        sendEmail: tool({
-          description: 'Send the currently drafted email and close the compose modal.',
-          inputSchema: z.object({}),
-        }),
+
         summarizeEmail: tool({
           description: 'Summarize the currently open email. Returns a concise bullet-point summary. Always prefer using this tool over manually summarizing from the snippet.',
           inputSchema: z.object({ emailId: z.string().optional() }),

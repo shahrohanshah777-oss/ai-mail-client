@@ -6,7 +6,7 @@ import { DefaultChatTransport } from 'ai';
 import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEmailStore } from '@/stores/emailStore';
-import { summarizeEmailAction } from '@/app/actions/ai';
+import { sendEmailAction, trashEmailAction, untrashEmailAction } from '@/app/actions/mail';
 
 interface ChatSidebarProps {
   isOpen: boolean;
@@ -97,10 +97,17 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
           case 'openEmail':
             store.setSelectedEmailId(args.emailId);
             return 'SUCCESS: Opened email.';
-          case 'composeEmail':
-            store.setComposeData({ to: args.to, subject: args.subject, body: args.body });
+          case 'composeEmail': {
+            let toAddress = args.to;
+            // Fallback: if 'to' is empty and an email is selected, assume we are replying to it
+            if (!toAddress && store.selectedEmailId) {
+              const target = store.emails.find(e => e.id === store.selectedEmailId);
+              if (target) toAddress = target.from.email;
+            }
+            store.setComposeData({ to: toAddress, subject: args.subject, body: args.body });
             store.setComposeOpen(true);
             return 'SUCCESS: Compose modal opened with the provided details.';
+          }
           case 'replyToEmail': {
             const replyEmailId = args.emailId || store.selectedEmailId;
             const targetEmail = store.emails.find(e => e.id === replyEmailId);
@@ -135,12 +142,25 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
               store.setSelectedEmailId(null);
             }
             return 'SUCCESS: Archived email.';
+          case 'deleteEmail':
+            await trashEmailAction(args.emailId);
+            if (store.selectedEmailId === args.emailId) {
+              store.setSelectedEmailId(null);
+            }
+            // Filter out the deleted email from the local store immediately for snappier UI
+            store.setEmails(store.emails.filter(e => e.id !== args.emailId));
+            return 'SUCCESS: Moved email to bin.';
+          case 'restoreEmail':
+            await untrashEmailAction(args.emailId);
+            if (store.selectedEmailId === args.emailId) {
+              store.setSelectedEmailId(null);
+            }
+            // Filter out the restored email from the bin view immediately
+            store.setEmails(store.emails.filter(e => e.id !== args.emailId));
+            return 'SUCCESS: Restored email to inbox.';
           case 'markAsRead':
             return 'SUCCESS: Marked email as read.';
-          case 'sendEmail':
-            store.setComposeOpen(false);
-            store.setComposeData(undefined);
-            return 'SUCCESS: Email sent successfully.';
+
           default:
             return 'Tool executed';
         }
@@ -329,12 +349,20 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
                         </div>
                       );
                     }
+                    const isError = typeof toolOutput === 'string' && toolOutput.startsWith('Error');
                     return (
                     <div
                       key={toolKey}
-                      className="flex items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs text-muted-foreground"
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs",
+                        isError ? "bg-red-500/10 text-red-500" : "bg-primary/5 text-muted-foreground"
+                      )}
                     >
-                      <CheckCircle2 className="h-3 w-3 text-green-500" />
+                      {isError ? (
+                        <X className="h-3 w-3 text-red-500" />
+                      ) : (
+                        <CheckCircle2 className="h-3 w-3 text-green-500" />
+                      )}
                       {toolLabels[toolName] || `Executed ${toolName}`}
                     </div>
                     );
