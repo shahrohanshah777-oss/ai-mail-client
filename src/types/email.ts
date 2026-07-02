@@ -1,6 +1,7 @@
 export interface Email {
   id: string;
   threadId: string;
+  messageId: string; // RFC 2822 Message-ID header, used for In-Reply-To / References
   from: {
     name: string;
     email: string;
@@ -17,6 +18,7 @@ export interface Email {
   isStarred: boolean;
   labels: string[];
   hasAttachments: boolean;
+  aiCategory?: 'Primary' | 'Promotions' | 'Social' | 'Updates' | 'Forums' | 'Spam';
 }
 
 export interface MailFolder {
