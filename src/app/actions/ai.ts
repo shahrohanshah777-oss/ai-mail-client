@@ -55,3 +55,47 @@ export async function classifyEmailsAction(
     return [];
   }
 }
+
+export async function summarizeEmailAction(email: {
+  subject: string;
+  sender: string;
+  body: string;
+}): Promise<string> {
+  try {
+    // Strip HTML tags to get plain text
+    const plainBody = email.body
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const { text } = await generateText({
+      model: ollama('minimax-m3:cloud'),
+      prompt: `You are a concise email summarizer. Summarize the following email in 2-4 bullet points. Be brief and focus on the key information, action items, and deadlines. Do NOT use markdown code blocks. Use plain bullet points with "•".
+
+From: ${email.sender}
+Subject: ${email.subject}
+
+Body:
+${plainBody.substring(0, 3000)}
+
+Summary:`,
+    });
+
+    // Strip any <mm:think> tags the model might produce
+    let summary = text.trim();
+    summary = summary.replace(/<mm:think>[\s\S]*?(<\/mm:think>|$)/g, '').trim();
+
+    return summary || 'Could not generate a summary for this email.';
+  } catch (error) {
+    console.error('[AI Action] Failed to summarize email:', error);
+    return 'Failed to generate summary. Please try again.';
+  }
+}

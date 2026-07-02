@@ -6,6 +6,7 @@ import { DefaultChatTransport } from 'ai';
 import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEmailStore } from '@/stores/emailStore';
+import { summarizeEmailAction } from '@/app/actions/ai';
 
 interface ChatSidebarProps {
   isOpen: boolean;
@@ -16,7 +17,8 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const executedToolsRef = useRef<Set<string>>(new Set());
   const [inputValue, setInputValue] = useState('');
-  const [chatSummary, setChatSummary] = useState('');
+  const [chatSummary, setChatSummary] = useState<string>('');
+  const [summarizedCount, setSummarizedCount] = useState(0);
   const [isSummarizing, setIsSummarizing] = useState(false);
 
   const store = useEmailStore();
@@ -32,6 +34,19 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
   }));
 
   // Update the ref on every render so the function-based body always has fresh data
+  // Strip HTML tags to get plain text for the AI context
+  const htmlToText = (html: string): string => {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    // Remove script and style tags entirely
+    temp.querySelectorAll('script, style').forEach(el => el.remove());
+    const text = temp.textContent || temp.innerText || '';
+    // Collapse excessive whitespace
+    return text.replace(/\s+/g, ' ').trim();
+  };
+
+  const emailBodyText = selectedEmail ? htmlToText(selectedEmail.body) : '';
+
   uiContextRef.current = {
     activeFolder: store.activeFolder,
     selectedEmailId: store.selectedEmailId,
@@ -42,7 +57,8 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
       to: selectedEmail.to.map(t => t.name || t.email).join(', '),
       subject: selectedEmail.subject,
       date: selectedEmail.date,
-      snippet: selectedEmail.body.substring(0, 500)
+      snippet: emailBodyText.substring(0, 500),
+      body: emailBodyText.substring(0, 3000)
     } : null,
     visibleEmails: visibleEmails,
     chatSummary: chatSummary,
@@ -150,9 +166,10 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
 
   // Background task to summarize chat when history gets too long
   useEffect(() => {
-    if (messages.length > 10 && !isSummarizing && status !== 'submitted' && status !== 'streaming') {
-      const messagesToSummarize = messages.slice(0, -10);
-      const remainingMessages = messages.slice(-10);
+    // Only summarize if we have more than 10 un-summarized messages
+    if (messages.length - summarizedCount > 10 && !isSummarizing && status !== 'submitted' && status !== 'streaming') {
+      const newSummarizedCount = messages.length - 10;
+      const messagesToSummarize = messages.slice(summarizedCount, newSummarizedCount);
       
       setIsSummarizing(true);
       
@@ -168,13 +185,13 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
       .then(data => {
         if (data.summary) {
           setChatSummary(data.summary);
-          setMessages(remainingMessages);
+          setSummarizedCount(newSummarizedCount); // Advance the counter instead of deleting messages
         }
       })
       .catch(err => console.error('Failed to summarize chat:', err))
       .finally(() => setIsSummarizing(false));
     }
-  }, [messages, chatSummary, isSummarizing, setMessages, status]);
+  }, [messages, chatSummary, isSummarizing, status, summarizedCount]);
 
   const isStreaming = status === 'streaming' || status === 'submitted';
 
@@ -215,6 +232,7 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
     archiveEmail: '📦 Archived email',
     markAsRead: '✓ Marked as read',
     sendEmail: '🚀 Sent email',
+    summarizeEmail: '✨ Summarized email',
   };
 
   return (
@@ -267,7 +285,10 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
               text = text.replace(/<mm:think>[\s\S]*?(<\/mm:think>|$)/g, '');
             }
             
-            const toolParts = msg.parts?.filter((p: any) => p.type === 'tool-invocation') || [];
+            const toolParts = msg.parts?.filter((p: any) => p.type === 'tool-invocation' || (typeof p.type === 'string' && p.type.startsWith('tool-') && p.type !== 'tool-invocation')) || [];
+            if (msg.role === 'assistant' && msg.parts?.length) {
+              console.log('[Chat UI] Message parts types:', msg.parts.map((p: any) => ({ type: p.type, toolName: p.toolName, state: p.state, hasResult: !!p.result, hasOutput: !!p.output })));
+            }
             const hasContent = text.trim().length > 0 || toolParts.length > 0;
 
             // Skip completely empty messages
@@ -285,15 +306,39 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
                 )}
                 <div className="max-w-[85%] space-y-1.5">
                   {/* Tool invocation indicators */}
-                  {msg.role === 'assistant' && toolParts.map((part: any) => (
+                  {msg.role === 'assistant' && toolParts.map((part: any) => {
+                    // Extract toolName: could be part.toolName or derived from part.type ('tool-summarizeEmail' → 'summarizeEmail')
+                    const toolName = part.toolName || (part.type?.startsWith('tool-') ? part.type.slice(5) : part.type);
+                    const toolOutput = part.result ?? part.output;
+                    const toolKey = part.toolCallId || part.id || toolName;
+                    
+                    // For summarizeEmail, render the full summary output inline
+                    if (toolName === 'summarizeEmail' && toolOutput) {
+                      return (
+                        <div
+                          key={toolKey}
+                          className="space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs text-muted-foreground">
+                            <CheckCircle2 className="h-3 w-3 text-green-500" />
+                            {toolLabels[toolName] || '✨ Summarized email'}
+                          </div>
+                          <div className="rounded-2xl bg-muted px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+                            <p className="whitespace-pre-wrap">{typeof toolOutput === 'string' ? toolOutput : JSON.stringify(toolOutput)}</p>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
                     <div
-                      key={part.toolCallId}
+                      key={toolKey}
                       className="flex items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs text-muted-foreground"
                     >
                       <CheckCircle2 className="h-3 w-3 text-green-500" />
-                      {toolLabels[part.toolName] || `Executed ${part.toolName}`}
+                      {toolLabels[toolName] || `Executed ${toolName}`}
                     </div>
-                  ))}
+                    );
+                  })}
                   {/* Text content */}
                   {text.trim().length > 0 && (
                     <div
