@@ -1,0 +1,1 @@
+import { ollama } from 'ollama-ai-provider'; import { streamText } from 'ai'; async function run() { try { const result = await streamText({ model: ollama('minimax-m3:cloud'), prompt: 'Hello', }); for await (const textPart of result.textStream) { process.stdout.write(textPart); } } catch (e) { console.error('ERROR:', e); } } run();

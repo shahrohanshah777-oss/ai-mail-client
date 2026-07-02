@@ -4,6 +4,8 @@ import { Search, Inbox, Loader2 } from 'lucide-react';
 import { Email } from '@/types/email';
 import { EmailListItem } from './email-list-item';
 import { EmailListSkeleton } from './email-list-skeleton';
+import { useEmailStore } from '@/stores/emailStore';
+import { cn } from '@/lib/utils';
 
 interface EmailListProps {
   emails: Email[];
@@ -30,6 +32,15 @@ export function EmailList({
   searchQuery = '',
   onSearchChange,
 }: EmailListProps) {
+  const { activeCategory, setActiveCategory } = useEmailStore();
+
+  const categories = ['All', 'Primary', 'Promotions', 'Social', 'Updates', 'Forums', 'Spam'];
+
+  const filteredEmails = emails.filter((email) => {
+    if (activeCategory === 'All') return true;
+    return email.aiCategory === activeCategory;
+  });
+
   return (
     <div className="flex h-full w-full flex-col border-r border-border bg-background">
       {/* Header with search */}
@@ -37,7 +48,7 @@ export function EmailList({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">{folderName}</h2>
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            {isLoading ? '...' : `${emails.length} emails`}
+            {isLoading ? '...' : `${filteredEmails.length} emails`}
           </span>
         </div>
         <div className="relative">
@@ -52,11 +63,29 @@ export function EmailList({
         </div>
       </div>
 
+      {/* Category Tabs */}
+      <div className="flex gap-1 overflow-x-auto border-b border-border bg-muted/20 px-4 py-2 scrollbar-hide">
+        {categories.map((category) => (
+          <button
+            key={category}
+            onClick={() => setActiveCategory(category)}
+            className={cn(
+              "whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
+              activeCategory === category
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
+          >
+            {category}
+          </button>
+        ))}
+      </div>
+
       {/* Email list body */}
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <EmailListSkeleton />
-        ) : emails.length === 0 ? (
+        ) : filteredEmails.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
             <div className="rounded-full bg-muted p-4">
               <Inbox className="h-6 w-6 text-muted-foreground/60" />
@@ -70,7 +99,7 @@ export function EmailList({
           </div>
         ) : (
           <div className="pb-4">
-            {emails.map((email) => (
+            {filteredEmails.map((email) => (
               <EmailListItem
                 key={email.id}
                 email={email}
