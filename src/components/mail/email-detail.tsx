@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   Reply,
   Forward,
@@ -15,13 +17,31 @@ import DOMPurify from 'isomorphic-dompurify';
 import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatFullDate } from '@/lib/format';
+import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction } from '@/app/actions/mail';
+import { toast } from 'sonner';
+import { useEmailStore } from '@/stores/emailStore';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 interface EmailDetailProps {
   email: Email | null;
   onBack?: () => void;
+  onReply?: (email: Email) => void;
+  onForward?: (email: Email) => void;
 }
 
-export function EmailDetail({ email, onBack }: EmailDetailProps) {
+export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailProps) {
+  const { setEmails, setSelectedEmailId } = useEmailStore();
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+
   if (!email) {
     return (
       <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 bg-background p-8">
@@ -36,6 +56,57 @@ export function EmailDetail({ email, onBack }: EmailDetailProps) {
     );
   }
 
+  const isTrashed = email.labels.includes('TRASH');
+
+  const handleDelete = async () => {
+    setDeleteDialogOpen(false);
+    try {
+      toast.promise(trashEmailAction(email.id), {
+        loading: 'Moving to Bin...',
+        success: 'Email moved to Bin',
+        error: 'Failed to delete email',
+      });
+      // Remove from UI immediately
+      setEmails((prev) => prev.filter((e) => e.id !== email.id));
+      setSelectedEmailId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMarkUnread = async () => {
+    try {
+      toast.promise(markEmailAsUnreadAction(email.id), {
+        loading: 'Marking as unread...',
+        success: 'Email marked as unread',
+        error: 'Failed to mark unread',
+      });
+      // Update UI
+      setEmails((prev) =>
+        prev.map((e) => (e.id === email.id ? { ...e, isRead: false } : e))
+      );
+      setSelectedEmailId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleRestore = async () => {
+    setRestoreDialogOpen(false);
+    try {
+      toast.promise(untrashEmailAction(email.id), {
+        loading: 'Restoring email...',
+        success: 'Email restored to inbox',
+        error: 'Failed to restore email',
+      });
+      // Remove from UI immediately (since we are likely viewing the trash folder)
+      setEmails((prev) => prev.filter((e) => e.id !== email.id));
+      setSelectedEmailId(null);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   return (
     <div className="flex h-full flex-1 flex-col bg-background">
       {/* Toolbar */}
@@ -49,21 +120,44 @@ export function EmailDetail({ email, onBack }: EmailDetailProps) {
           </button>
         )}
         <div className="flex-1" />
-        {[
-          { icon: Reply, label: 'Reply' },
-          { icon: Forward, label: 'Forward' },
-          { icon: Archive, label: 'Archive' },
-          { icon: Trash2, label: 'Delete' },
-          { icon: MoreHorizontal, label: 'More' },
-        ].map(({ icon: Icon, label }) => (
+        <button
+          title="Reply"
+          onClick={() => onReply?.(email)}
+          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Reply className="h-4 w-4" />
+        </button>
+        <button
+          title="Forward"
+          onClick={() => onForward?.(email)}
+          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Forward className="h-4 w-4" />
+        </button>
+        {isTrashed ? (
           <button
-            key={label}
-            title={label}
-            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Restore"
+            onClick={() => setRestoreDialogOpen(true)}
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600"
           >
-            <Icon className="h-4 w-4" />
+            <Archive className="h-4 w-4" />
           </button>
-        ))}
+        ) : (
+          <button
+            title="Delete"
+            onClick={() => setDeleteDialogOpen(true)}
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-500"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+        <button
+          title="Mark as unread"
+          onClick={handleMarkUnread}
+          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
       </div>
 
       {/* Email header */}
@@ -130,20 +224,44 @@ export function EmailDetail({ email, onBack }: EmailDetailProps) {
           dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(email.body) }}
         />
       </div>
+      
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Move to Bin</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to move this email to the bin? You can restore it later from the Bin folder.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete}>
+              Move to Bin
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Quick reply bar */}
-      <div className="border-t border-border px-6 py-4">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            placeholder="Reply to this email..."
-            className="flex-1 rounded-lg border border-input bg-muted/30 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
-          />
-          <button className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98]">
-            Send
-          </button>
-        </div>
-      </div>
+      <Dialog open={restoreDialogOpen} onOpenChange={setRestoreDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Restore Email</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to restore this email from the bin? It will be moved back to your Inbox.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRestoreDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button className="bg-green-600 text-white hover:bg-green-700" onClick={handleRestore}>
+              Restore to Inbox
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

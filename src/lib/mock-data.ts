@@ -1,18 +1,18 @@
 import { Email, MailFolder } from '@/types/email';
 
 export const mockFolders: MailFolder[] = [
-  { id: 'inbox', name: 'Inbox', icon: 'inbox', count: 3 },
+  { id: 'inbox', name: 'Inbox', icon: 'inbox' },
   { id: 'sent', name: 'Sent', icon: 'send' },
-  { id: 'drafts', name: 'Drafts', icon: 'file-text', count: 1 },
+  { id: 'drafts', name: 'Drafts', icon: 'file-text' },
   { id: 'starred', name: 'Starred', icon: 'star' },
-  { id: 'archive', name: 'Archive', icon: 'archive' },
-  { id: 'trash', name: 'Trash', icon: 'trash-2' },
+  { id: 'bin', name: 'Bin', icon: 'trash-2' },
 ];
 
 export const mockEmails: Email[] = [
   {
     id: '1',
     threadId: 'thread-1',
+    messageId: '<mock-1@example.com>',
     from: { name: 'Sarah Chen', email: 'sarah.chen@acme.com' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: 'Q3 Product Roadmap — Final Review',
@@ -40,6 +40,7 @@ export const mockEmails: Email[] = [
   {
     id: '2',
     threadId: 'thread-2',
+    messageId: '<mock-2@example.com>',
     from: { name: 'David Park', email: 'david.park@designstudio.io' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: 'Re: Logo concepts for InboxAI',
@@ -63,6 +64,7 @@ export const mockEmails: Email[] = [
   {
     id: '3',
     threadId: 'thread-3',
+    messageId: '<mock-3@example.com>',
     from: { name: 'GitHub', email: 'notifications@github.com' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: '[ai-mail-client] PR #42: Add real-time sync via WebSocket',
@@ -88,6 +90,7 @@ export const mockEmails: Email[] = [
   {
     id: '4',
     threadId: 'thread-4',
+    messageId: '<mock-4@example.com>',
     from: { name: 'Emma Watson', email: 'emma.w@startup.co' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: 'Coffee chat next week?',
@@ -109,6 +112,7 @@ export const mockEmails: Email[] = [
   {
     id: '5',
     threadId: 'thread-5',
+    messageId: '<mock-5@example.com>',
     from: { name: 'Stripe', email: 'receipts@stripe.com' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: 'Your receipt from Vercel Inc.',
@@ -142,6 +146,7 @@ export const mockEmails: Email[] = [
   {
     id: '6',
     threadId: 'thread-6',
+    messageId: '<mock-6@example.com>',
     from: { name: 'Alex Rivera', email: 'alex.r@techcorp.dev' },
     to: [{ name: 'You', email: 'me@example.com' }],
     subject: 'System architecture review — feedback needed',
