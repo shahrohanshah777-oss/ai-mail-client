@@ -17,6 +17,7 @@ import { useEmailClassifier } from '@/hooks/useEmailClassifier';
 export default function Home() {
   const {
     activeFolder, setActiveFolder,
+    setActiveCategory,
     selectedEmailId, setSelectedEmailId,
     isChatOpen, setChatOpen,
     isComposeOpen, setComposeOpen,
@@ -153,6 +154,7 @@ export default function Home() {
         activeFolder={activeFolder}
         onFolderChange={(id) => {
           setActiveFolder(id);
+          setActiveCategory('All'); // Reset category filter on folder switch
           setSelectedEmailId(null);
           setSearchQuery('');
         }}

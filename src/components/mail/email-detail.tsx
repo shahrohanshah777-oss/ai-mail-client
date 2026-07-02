@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 import {
   Reply,
@@ -12,12 +12,18 @@ import {
   Paperclip,
   ArrowLeft,
   Mail,
+  Sparkles,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  X,
 } from 'lucide-react';
 import DOMPurify from 'isomorphic-dompurify';
 import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatFullDate } from '@/lib/format';
 import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction } from '@/app/actions/mail';
+import { summarizeEmailAction } from '@/app/actions/ai';
 import { toast } from 'sonner';
 import { useEmailStore } from '@/stores/emailStore';
 import {
@@ -41,6 +47,16 @@ export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailPr
   const { setEmails, setSelectedEmailId } = useEmailStore();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [isSummaryCollapsed, setIsSummaryCollapsed] = useState(false);
+
+  // Reset summary when switching to a different email
+  useEffect(() => {
+    setSummary(null);
+    setIsSummarizing(false);
+    setIsSummaryCollapsed(false);
+  }, [email?.id]);
 
   if (!email) {
     return (
@@ -107,6 +123,25 @@ export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailPr
     }
   };
 
+  const handleSummarize = async () => {
+    if (isSummarizing) return;
+    setIsSummarizing(true);
+    setSummary(null);
+    setIsSummaryCollapsed(false);
+    try {
+      const result = await summarizeEmailAction({
+        subject: email.subject,
+        sender: email.from.name || email.from.email,
+        body: email.body,
+      });
+      setSummary(result);
+    } catch {
+      toast.error('Failed to summarize email');
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-1 flex-col bg-background">
       {/* Toolbar */}
@@ -157,6 +192,27 @@ export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailPr
           className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <MoreHorizontal className="h-4 w-4" />
+        </button>
+        <div className="mx-1 h-5 w-px bg-border" />
+        <button
+          title="Summarize with AI"
+          onClick={handleSummarize}
+          disabled={isSummarizing}
+          className={cn(
+            "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
+            isSummarizing
+              ? "cursor-wait bg-primary/10 text-primary"
+              : summary
+                ? "bg-primary/10 text-primary hover:bg-primary/20"
+                : "bg-gradient-to-r from-primary/10 to-violet-500/10 text-primary hover:from-primary/20 hover:to-violet-500/20"
+          )}
+        >
+          {isSummarizing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5" />
+          )}
+          {isSummarizing ? 'Summarizing…' : summary ? 'Re-summarize' : 'Summarize'}
         </button>
       </div>
 
@@ -211,6 +267,52 @@ export function EmailDetail({ email, onBack, onReply, onForward }: EmailDetailPr
 
       {/* Email body */}
       <div className="flex-1 overflow-y-auto px-6 py-5">
+        {/* AI Summary Card */}
+        {(summary || isSummarizing) && (
+          <div className="mb-5 overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-br from-primary/5 via-violet-500/5 to-primary/5 shadow-sm">
+            <div
+              onClick={() => setIsSummaryCollapsed(!isSummaryCollapsed)}
+              className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left transition-colors hover:bg-primary/5"
+            >
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">AI Summary</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {!isSummarizing && (
+                  isSummaryCollapsed ? (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  )
+                )}
+                {!isSummarizing && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setSummary(null); }}
+                    className="ml-1 rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    title="Dismiss summary"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+            {!isSummaryCollapsed && (
+              <div className="border-t border-primary/10 px-4 py-3">
+                {isSummarizing ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    Generating summary…
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">
+                    {summary}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {email.hasAttachments && (
           <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-4 py-2.5">
             <Paperclip className="h-4 w-4 text-muted-foreground" />

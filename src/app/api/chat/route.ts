@@ -4,7 +4,7 @@ const ollama = createOpenAI({
   baseURL: 'http://localhost:11434/v1',
   apiKey: 'ollama', // API key is ignored by Ollama
 });
-import { streamText, createUIMessageStreamResponse, tool } from 'ai';
+import { streamText, generateText, createUIMessageStreamResponse, tool } from 'ai';
 import { z } from 'zod';
 
 // Allow streaming responses up to 30 seconds
@@ -37,6 +37,8 @@ export async function POST(req: Request) {
   console.log(JSON.stringify(messages, null, 2));
 
   // Create a dynamic system prompt that includes the current UI context
+  const hasOpenEmail = !!uiContext?.selectedEmail;
+  
   const dynamicSystemPrompt = `${SYSTEM_PROMPT}
 
 Past Chat Summary:
@@ -44,25 +46,31 @@ ${uiContext?.chatSummary || 'No previous summary.'}
 
 Current UI State:
 - Active Folder: ${uiContext?.activeFolder || 'unknown'}
-- Selected Email ID: ${uiContext?.selectedEmailId || 'none'}
 - Search Query: ${uiContext?.searchQuery || 'none'}
 - Compose Modal Open: ${uiContext?.isComposeOpen ? 'yes' : 'no'}
 
-Visible Emails in List:
+=== CURRENTLY OPEN EMAIL (what the user is reading right now) ===
+${hasOpenEmail ?
+  `The user has the following email open and is currently reading it on screen:
+- Email ID: ${uiContext.selectedEmailId}
+- From: ${uiContext.selectedEmail.from}
+- To: ${uiContext.selectedEmail.to}
+- Date: ${uiContext.selectedEmail.date}
+- Subject: ${uiContext.selectedEmail.subject}
+- Email Body:
+${uiContext.selectedEmail.body}
+---
+IMPORTANT: When the user says "this email", "this mail", "this", "it", or asks about what they're looking at, they are referring to the email above. Always use this email as context for any questions about the current email.`
+  : 'No email is currently open. The user is viewing the email list.'}
+===
+
+Emails visible in the left sidebar list:
 ${uiContext?.visibleEmails?.map((e: any) => `- [${e.id}] From: ${e.from} | Subject: ${e.subject}`).join('\n') || 'none'}
 
-Currently Viewing Email:
-${uiContext?.selectedEmail ? 
-  `From: ${uiContext.selectedEmail.from}
-To: ${uiContext.selectedEmail.to}
-Date: ${uiContext.selectedEmail.date}
-Subject: ${uiContext.selectedEmail.subject}
-Body Snippet: ${uiContext.selectedEmail.snippet}...`
-  : 'none'}
-
 Contextual Command Guidelines:
-- If the user says "reply to this" or "forward this", use the Currently Viewing Email context. You do not need to provide the emailId to the tool if one is already selected.
-- If the user says "summarize this", use the Currently Viewing Email's Body Snippet to generate a summary.`;
+- When the user refers to "this email", "this mail", or asks to summarize/reply/forward without specifying which email, ALWAYS use the CURRENTLY OPEN EMAIL above.
+- If the user says "summarize this", use the summarizeEmail tool. Do NOT just output text from the body — always call the tool for a proper summary.
+- If no email is open and the user says "this email", ask them to open an email first.`;
 
   // Limit conversation history to prevent context bloat with lightweight models.
   // Keep the last 10 messages so the model has enough context without seeing
@@ -99,13 +107,23 @@ Contextual Command Guidelines:
             .join('');
           
           const toolCalls = (msg.parts || [])
-            .filter((part: any) => part.type === 'tool-invocation')
-            .map((part: any) => `[Previously executed: ${part.toolName}]`)
+            .filter((part: any) => part.type === 'tool-invocation' || (typeof part.type === 'string' && part.type.startsWith('tool-') && part.type !== 'tool-invocation'))
+            .map((part: any) => {
+              const toolName = part.toolName || (part.type?.startsWith('tool-') ? part.type.slice(5) : part.type);
+              // For summarizeEmail, let the model know the summary is already generated
+              if (toolName === 'summarizeEmail' && (part.result || part.output)) {
+                const output = part.result ?? part.output;
+                return `[Previously executed: ${toolName}. Output: ${typeof output === 'string' ? output : JSON.stringify(output)}]`;
+              }
+              return `[Previously executed: ${toolName}]`;
+            })
             .join(' ');
             
           const content = `${toolCalls} ${text}`.trim() || msg.content || '';
           if (!content) return null;
-          return { role: 'assistant', content };
+          // Use 'user' role so the model doesn't mimic this exact text in future 'assistant' responses,
+          // and because AI SDK forbids 'system' role in the messages array.
+          return { role: 'user', content: `[System log of past assistant action: ${content}]` };
         }
         // Keep active tool-invocations
         return msg;
@@ -126,6 +144,7 @@ Contextual Command Guidelines:
       model: ollama('minimax-m3:cloud'),
       system: dynamicSystemPrompt,
       messages: formattedMessages,
+      maxSteps: 3,
       tools: {
         searchEmails: tool({
           description: 'Search for emails in the inbox and update the email list view.',
@@ -166,6 +185,36 @@ Contextual Command Guidelines:
         sendEmail: tool({
           description: 'Send the currently drafted email and close the compose modal.',
           inputSchema: z.object({}),
+        }),
+        summarizeEmail: tool({
+          description: 'Summarize the currently open email. Returns a concise bullet-point summary. Always prefer using this tool over manually summarizing from the snippet.',
+          inputSchema: z.object({ emailId: z.string().optional() }),
+          execute: async () => {
+            const email = uiContext?.selectedEmail;
+            if (!email || !email.body) {
+              return 'Error: No email is currently open to summarize.';
+            }
+            try {
+              const { text } = await generateText({
+                model: ollama('minimax-m3:cloud'),
+                prompt: `You are a concise email summarizer. Summarize the following email in 2-4 bullet points. Be brief and focus on the key information, action items, and deadlines. Do NOT use markdown code blocks. Use plain bullet points with "•".
+
+From: ${email.from}
+Subject: ${email.subject}
+
+Body:
+${email.body}
+
+Summary:`,
+              });
+              let summary = text.trim();
+              summary = summary.replace(/<mm:think>[\s\S]*?(<\/mm:think>|$)/g, '').trim();
+              return summary || 'Could not generate a summary for this email.';
+            } catch (error) {
+              console.error('[Chat] Failed to summarize email:', error);
+              return 'Failed to generate summary. Please try again.';
+            }
+          },
         }),
       },
     }).toUIMessageStream(),
