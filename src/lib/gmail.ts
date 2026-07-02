@@ -104,6 +104,23 @@ interface GmailListResponse {
   resultSizeEstimate?: number;
 }
 
+export interface GmailProfile {
+  emailAddress: string;
+  messagesTotal: number;
+  threadsTotal: number;
+  historyId: string;
+}
+
+export interface GmailHistoryResponse {
+  history?: Array<{
+    id: string;
+    messages?: Array<{ id: string; threadId: string }>;
+    messagesAdded?: Array<{ message: { id: string; threadId: string } }>;
+  }>;
+  nextPageToken?: string;
+  historyId: string;
+}
+
 // ─── Public API ───────────────────────────────────────────────
 
 /**
@@ -146,6 +163,65 @@ export async function listMessages(
 }
 
 /**
+ * Fetch the user's Gmail profile, which includes the current historyId.
+ */
+export async function getProfile(accessToken: string): Promise<GmailProfile> {
+  const res = await fetch(`${GMAIL_API_BASE}/profile`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    throw new Error('Failed to fetch Gmail profile');
+  }
+  return res.json();
+}
+
+/**
+ * Fetch history of changes to the user's mailbox since a specific historyId.
+ */
+export async function getHistory(
+  accessToken: string,
+  startHistoryId: string
+): Promise<GmailHistoryResponse> {
+  const params = new URLSearchParams({ startHistoryId });
+  const res = await fetch(`${GMAIL_API_BASE}/history?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API history error (${res.status}): ${JSON.stringify(error)}`);
+  }
+  return res.json();
+}
+
+/**
+ * Start watching the mailbox for changes via Pub/Sub.
+ */
+export async function watchMailbox(
+  accessToken: string,
+  topicName: string
+): Promise<{ historyId: string; expiration: string }> {
+  const res = await fetch(`${GMAIL_API_BASE}/watch`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      topicName,
+      labelIds: ['INBOX'], // we only care about new inbox emails
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API watch error (${res.status}): ${JSON.stringify(error)}`);
+  }
+
+  return res.json();
+}
+
+/**
  * Fetch a single email message with full body content.
  */
 export async function getMessage(
@@ -182,6 +258,69 @@ export async function getMessages(
 }
 
 /**
+ * Send an email via the Gmail API.
+ * Supports reply threading via inReplyTo, references, and threadId.
+ */
+export async function sendEmail(
+  accessToken: string,
+  options: {
+    to: string;
+    subject: string;
+    body: string;
+    inReplyTo?: string;
+    references?: string;
+    threadId?: string;
+  },
+): Promise<void> {
+  // Construct RFC 2822 email string
+  const emailLines = [
+    `To: ${options.to}`,
+    `Subject: ${options.subject}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'MIME-Version: 1.0',
+  ];
+
+  // Add threading headers for replies
+  if (options.inReplyTo) {
+    emailLines.push(`In-Reply-To: ${options.inReplyTo}`);
+  }
+  if (options.references) {
+    emailLines.push(`References: ${options.references}`);
+  }
+
+  emailLines.push('', options.body);
+  
+  const email = emailLines.join('\r\n');
+  
+  // Convert to Base64url format
+  const encodedEmail = Buffer.from(email)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+  // Build request body — include threadId for replies so Gmail groups them
+  const requestBody: Record<string, string> = { raw: encodedEmail };
+  if (options.threadId) {
+    requestBody.threadId = options.threadId;
+  }
+    
+  const res = await fetch(`${GMAIL_API_BASE}/messages/send`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(requestBody),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Failed to send email: ${JSON.stringify(error)}`);
+  }
+}
+
+/**
  * Mark a message as read by removing the UNREAD label.
  */
 export async function markMessageAsRead(
@@ -196,6 +335,73 @@ export async function markMessageAsRead(
     },
     body: JSON.stringify({
       removeLabelIds: ['UNREAD'],
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
+ * Mark a message as unread by adding the UNREAD label.
+ */
+export async function markMessageAsUnread(
+  accessToken: string,
+  messageId: string,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      addLabelIds: ['UNREAD'],
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
+ * Move a message to the trash.
+ */
+export async function trashMessage(
+  accessToken: string,
+  messageId: string,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/trash`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
+ * Restore a message from the trash to the Inbox.
+ */
+export async function untrashMessage(
+  accessToken: string,
+  messageId: string,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      addLabelIds: ['INBOX'],
+      removeLabelIds: ['TRASH'],
     }),
   });
 
@@ -234,6 +440,7 @@ function parseGmailMessage(msg: GmailMessage): Email {
   return {
     id: msg.id,
     threadId: msg.threadId,
+    messageId: getHeader(headers, 'Message-ID') || getHeader(headers, 'Message-Id') || '',
     from,
     to: to.length > 0 ? to : [{ name: '', email: '' }],
     subject,
@@ -269,8 +476,7 @@ export function folderToGmailLabel(folderId: string): string[] {
     sent: ['SENT'],
     drafts: ['DRAFT'],
     starred: ['STARRED'],
-    archive: [],           // no label filter = all mail
-    trash: ['TRASH'],
+    bin: ['TRASH'],
   };
   return mapping[folderId] ?? ['INBOX'];
 }
