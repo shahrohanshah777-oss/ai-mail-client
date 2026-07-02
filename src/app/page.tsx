@@ -1,29 +1,39 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useMemo, useEffect } from 'react';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { EmailList } from '@/components/mail/email-list';
 import { EmailDetail } from '@/components/mail/email-detail';
+import { ComposeModal } from '@/components/mail/compose-modal';
 import { ChatSidebar } from '@/components/chat/chat-sidebar';
 import { mockFolders } from '@/lib/mock-data';
 import { fetchEmailsAction, markEmailAsReadAction } from '@/app/actions/mail';
 import { Email } from '@/types/email';
 import { useDebounce } from '@/hooks/use-debounce';
+import { useEmailStore } from '@/stores/emailStore';
+import { useEmailSync } from '@/hooks/useEmailSync';
+import { useEmailClassifier } from '@/hooks/useEmailClassifier';
 
 export default function Home() {
-  const [activeFolder, setActiveFolder] = useState('inbox');
-  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
-  const [isChatOpen, setIsChatOpen] = useState(true);
-  
-  const [emails, setEmails] = useState<Email[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  // Pagination state
-  const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
+  const {
+    activeFolder, setActiveFolder,
+    selectedEmailId, setSelectedEmailId,
+    isChatOpen, setChatOpen,
+    isComposeOpen, setComposeOpen,
+    emails, setEmails,
+    isLoading, setIsLoading,
+    nextPageToken, setNextPageToken,
+    isFetchingMore, setIsFetchingMore,
+    searchQuery, setSearchQuery,
+    composeData, setComposeData,
+  } = useEmailStore();
 
-  // Search state
-  const [searchQuery, setSearchQuery] = useState('');
+  // Start polling in the background (polls every 30 seconds by default)
+  useEmailSync();
+  
+  // Categorize emails
+  useEmailClassifier();
+
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   // Fetch initial emails when the active folder or search query changes
@@ -52,7 +62,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [activeFolder, debouncedSearchQuery]);
+  }, [activeFolder, debouncedSearchQuery, setEmails, setNextPageToken, setIsLoading, setSelectedEmailId]);
 
   const handleLoadMore = async () => {
     if (!nextPageToken || isFetchingMore) return;
@@ -108,7 +118,32 @@ export default function Home() {
   );
 
   const handleComposeClick = () => {
-    console.log('Compose clicked');
+    setComposeData(undefined); // Fresh compose
+    setComposeOpen(true);
+  };
+
+  const handleReply = (email: Email) => {
+    const quotedBody = `\n\n---\nOn ${new Date(email.date).toLocaleString()}, ${email.from.name} <${email.from.email}> wrote:\n\n${email.snippet}`;
+    setComposeData({
+      to: email.from.email,
+      subject: email.subject.startsWith('Re:') ? email.subject : `Re: ${email.subject}`,
+      body: quotedBody,
+      inReplyTo: email.messageId,
+      references: email.messageId,
+      threadId: email.threadId,
+    });
+    setComposeOpen(true);
+  };
+
+  const handleForward = (email: Email) => {
+    const forwardBody = `\n\n---\nForwarded message:\nFrom: ${email.from.name} <${email.from.email}>\nDate: ${new Date(email.date).toLocaleString()}\nSubject: ${email.subject}\n\n${email.snippet}`;
+    setComposeData({
+      to: '',
+      subject: email.subject.startsWith('Fwd:') ? email.subject : `Fwd: ${email.subject}`,
+      body: forwardBody,
+      threadId: email.threadId,
+    });
+    setComposeOpen(true);
   };
 
   return (
@@ -141,10 +176,24 @@ export default function Home() {
       </div>
 
       {/* Center-Right: Email Detail */}
-      <EmailDetail email={selectedEmail} />
+      <EmailDetail
+        email={selectedEmail}
+        onReply={handleReply}
+        onForward={handleForward}
+      />
 
       {/* Right: AI Chat Sidebar */}
-      <ChatSidebar isOpen={isChatOpen} onToggle={() => setIsChatOpen(!isChatOpen)} />
+      <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} />
+
+      {/* Compose Modal Overlay */}
+      <ComposeModal 
+        isOpen={isComposeOpen} 
+        onClose={() => {
+          setComposeOpen(false);
+          setComposeData(undefined);
+        }}
+        initialData={composeData}
+      />
     </div>
   );
 }

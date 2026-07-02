@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/lib/auth';
-import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead } from '@/lib/gmail';
+import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage } from '@/lib/gmail';
 import { Email } from '@/types/email';
 
 export interface FetchEmailsResponse {
@@ -25,7 +25,6 @@ export async function fetchEmailsAction(
 
     const labelIds = folderToGmailLabel(folderId);
     
-    // Fetch the list of message IDs
     const list = await listMessages(session.accessToken, {
       labelIds,
       maxResults: 20, // Limit to 20 for faster initial load
@@ -64,5 +63,156 @@ export async function markEmailAsReadAction(messageId: string): Promise<void> {
   } catch (error) {
     console.error('Failed to mark email as read:', error);
     throw new Error('Failed to mark email as read');
+  }
+}
+
+export async function markEmailAsUnreadAction(messageId: string): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await markMessageAsUnread(session.accessToken, messageId);
+  } catch (error) {
+    console.error('Failed to mark email as unread:', error);
+    throw new Error('Failed to mark email as unread');
+  }
+}
+
+export async function trashEmailAction(messageId: string): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await trashMessage(session.accessToken, messageId);
+  } catch (error) {
+    console.error('Failed to trash email:', error);
+    throw new Error('Failed to trash email');
+  }
+}
+
+export async function untrashEmailAction(messageId: string): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await untrashMessage(session.accessToken, messageId);
+  } catch (error) {
+    console.error('Failed to restore email:', error);
+    throw new Error('Failed to restore email');
+  }
+}
+
+/**
+ * Server action to send a new email.
+ * Supports reply threading via optional inReplyTo, references, and threadId.
+ */
+export async function sendEmailAction(
+  to: string,
+  subject: string,
+  body: string,
+  options?: {
+    inReplyTo?: string;
+    references?: string;
+    threadId?: string;
+  },
+): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await sendEmail(session.accessToken, {
+      to,
+      subject,
+      body,
+      inReplyTo: options?.inReplyTo,
+      references: options?.references,
+      threadId: options?.threadId,
+    });
+  } catch (error) {
+    console.error('Failed to send email:', error);
+    throw new Error('Failed to send email');
+  }
+}
+
+export async function getProfileHistoryIdAction(): Promise<string> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    const profile = await getProfile(session.accessToken);
+    return profile.historyId;
+  } catch (error) {
+    console.error('Failed to fetch profile history ID:', error);
+    throw new Error('Failed to fetch profile history ID');
+  }
+}
+
+export async function startWatchAction(): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    const topicName = process.env.GMAIL_PUBSUB_TOPIC;
+    if (!topicName) {
+      console.warn('GMAIL_PUBSUB_TOPIC is not set in environment variables.');
+      return;
+    }
+    
+    const response = await watchMailbox(session.accessToken, topicName);
+    console.log('Successfully started watching Gmail mailbox. History ID:', response.historyId);
+  } catch (error) {
+    console.error('Failed to start Gmail watch:', error);
+  }
+}
+
+export interface SyncEmailsResponse {
+  historyId: string;
+  newEmails: Email[];
+}
+
+export async function syncEmailsAction(startHistoryId: string): Promise<SyncEmailsResponse | null> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    
+    const historyData = await getHistory(session.accessToken, startHistoryId);
+    
+    // Extract newly added message IDs
+    const addedMessageIds = new Set<string>();
+    if (historyData.history) {
+      historyData.history.forEach((record) => {
+        if (record.messagesAdded) {
+          record.messagesAdded.forEach((added) => {
+            addedMessageIds.add(added.message.id);
+          });
+        }
+      });
+    }
+
+    if (addedMessageIds.size === 0) {
+      return { historyId: historyData.historyId, newEmails: [] };
+    }
+
+    // Fetch full emails for these new IDs
+    const newEmails = await getMessages(session.accessToken, Array.from(addedMessageIds));
+
+    // Filter to ensure they belong to the INBOX (so we don't show sent emails or drafts)
+    const inboxEmails = newEmails.filter(email => email.labels.includes('INBOX'));
+
+    return {
+      historyId: historyData.historyId,
+      newEmails: inboxEmails,
+    };
+  } catch (error) {
+    console.error('Failed to sync emails:', error);
+    return null; 
   }
 }

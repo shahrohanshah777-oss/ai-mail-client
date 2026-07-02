@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { AuthProvider } from '@/components/providers/auth-provider';
+import { Toaster } from 'sonner';
 import './globals.css';
 
 const inter = Inter({
@@ -10,9 +11,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'InboxAI — AI-Powered Email Client',
-  description:
-    'A modern email client with an AI assistant that can read, search, compose, and manage your emails through natural language.',
+  title: 'AI Mail Client',
+  description: 'An intelligent email client powered by AI',
 };
 
 export default function RootLayout({
@@ -21,9 +21,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="h-full overflow-hidden">
-        <AuthProvider>{children}</AuthProvider>
+    <html lang="en" className="h-full">
+      <body className={`${inter.variable} h-full bg-background font-sans text-foreground antialiased`}>
+        <AuthProvider>
+          {children}
+          <Toaster position="bottom-right" />
+        </AuthProvider>
       </body>
     </html>
   );
