@@ -18,12 +18,14 @@ import {
   ChevronDown,
   ChevronUp,
   X,
+  Send,
+  Pencil,
 } from 'lucide-react';
 import DOMPurify from 'isomorphic-dompurify';
 import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatFullDate, formatRelativeDate } from '@/lib/format';
-import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction } from '@/app/actions/mail';
+import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction, toggleStarEmailAction, sendEmailAction } from '@/app/actions/mail';
 import { summarizeEmailAction } from '@/app/actions/ai';
 import { toast } from 'sonner';
 import { useEmailStore } from '@/stores/emailStore';
@@ -47,13 +49,25 @@ interface ThreadViewProps {
 }
 
 export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQuickReply }: ThreadViewProps) {
-  const { setEmails, setSelectedEmailId } = useEmailStore();
+  const { setEmails, setSelectedEmailId, activeFolder, setActiveThread } = useEmailStore();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [isSummaryCollapsed, setIsSummaryCollapsed] = useState(false);
   const [isMiddleCollapsed, setIsMiddleCollapsed] = useState(true);
+  const [localStars, setLocalStars] = useState<Record<string, boolean>>({});
+  const [draftSendConfirm, setDraftSendConfirm] = useState<{ to: string; subject: string; body: string } | null>(null);
+  const [isSendingDraft, setIsSendingDraft] = useState(false);
+
+  const store = useEmailStore();
+
+  const htmlToPlainText = (html: string): string => {
+    const temp = document.createElement('div');
+    temp.innerHTML = html;
+    temp.querySelectorAll('script, style').forEach(el => el.remove());
+    return (temp.textContent || temp.innerText || '').replace(/\s+/g, ' ').trim();
+  };
 
   // Sort thread by date ascending so oldest is first, newest is last
   const sortedThread = [...(thread || [])].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
@@ -92,7 +106,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
     return (
       <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 bg-background p-8">
         <Loader2 className="h-8 w-8 animate-spin text-primary/60" />
-        <p className="text-sm font-medium text-foreground/70">Loading thread...</p>
+        <p className="text-sm font-medium text-foreground/70">Loading mail...</p>
       </div>
     );
   }
@@ -181,6 +195,40 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
     }
   };
 
+  const handleToggleStar = async (e: React.MouseEvent, msg: Email) => {
+    e.stopPropagation();
+    const currentStatus = localStars[msg.id] ?? msg.isStarred;
+    const newStatus = !currentStatus;
+    
+    // Optimistic UI update
+    setLocalStars(prev => ({ ...prev, [msg.id]: newStatus }));
+    
+    try {
+      await toggleStarEmailAction(msg.id, newStatus);
+      if (newStatus) {
+        toast.success('Conversation starred');
+      }
+
+      // Optimistically remove from list if we unstar while in the starred folder
+      if (!newStatus && activeFolder === 'starred') {
+        setEmails((prev) => prev.filter((e) => e.id !== msg.id));
+        
+        // Update the active thread to remove this message, or close it if empty
+        const remainingThread = sortedThread.filter(e => e.id !== msg.id);
+        if (remainingThread.length === 0) {
+          setSelectedEmailId(null);
+          setActiveThread(null);
+        } else {
+          setActiveThread(remainingThread);
+        }
+      }
+    } catch {
+      toast.error('Failed to update star status');
+      // Revert on error
+      setLocalStars(prev => ({ ...prev, [msg.id]: currentStatus }));
+    }
+  };
+
   return (
     <div className="flex h-full flex-1 flex-col bg-background min-w-0">
       {/* Toolbar */}
@@ -194,44 +242,6 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
           </button>
         )}
         <div className="flex-1" />
-        <button
-          title="Reply"
-          onClick={() => onReply?.(latestEmail)}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <Reply className="h-4 w-4" />
-        </button>
-        <button
-          title="Forward"
-          onClick={() => onForward?.(latestEmail)}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <Forward className="h-4 w-4" />
-        </button>
-        {isTrashed ? (
-          <button
-            title="Restore"
-            onClick={() => setRestoreDialogOpen(true)}
-            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600"
-          >
-            <Archive className="h-4 w-4" />
-          </button>
-        ) : (
-          <button
-            title="Delete"
-            onClick={() => setDeleteDialogOpen(true)}
-            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-500"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        )}
-        <button
-          title="Mark as unread"
-          onClick={handleMarkUnread}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
         <div className="mx-1 h-5 w-px bg-border" />
         <button
           title="Summarize with AI"
@@ -389,13 +399,51 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                           </div>
                           <div className="flex items-center gap-3 shrink-0 pt-1">
                             <span className="text-xs text-muted-foreground font-medium">{formatFullDate(msg.date)}</span>
-                            <Star className={cn("h-4 w-4", msg.isStarred ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40")} />
-                            <div className="flex gap-1 ml-2">
-                              <button className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors">
+                            <div className="flex gap-0.5 ml-2 items-center">
+                              <button 
+                                title={localStars[msg.id] ?? msg.isStarred ? "Unstar" : "Star"}
+                                onClick={(e) => handleToggleStar(e, msg)}
+                                className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors"
+                              >
+                                <Star className={cn("h-4 w-4", (localStars[msg.id] ?? msg.isStarred) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40 hover:text-amber-400/70")} />
+                              </button>
+                              <button 
+                                title="Reply"
+                                onClick={(e) => { e.stopPropagation(); onReply?.(msg); }}
+                                className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-foreground"
+                              >
                                 <Reply className="h-4 w-4" />
                               </button>
-                              <button className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors">
-                                <MoreHorizontal className="h-4 w-4" />
+                              <button 
+                                title="Forward"
+                                onClick={(e) => { e.stopPropagation(); onForward?.(msg); }}
+                                className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-foreground"
+                              >
+                                <Forward className="h-4 w-4" />
+                              </button>
+                              {isTrashed ? (
+                                <button 
+                                  title="Restore"
+                                  onClick={(e) => { e.stopPropagation(); setRestoreDialogOpen(true); }}
+                                  className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-green-600"
+                                >
+                                  <Archive className="h-4 w-4" />
+                                </button>
+                              ) : (
+                                <button 
+                                  title="Delete"
+                                  onClick={(e) => { e.stopPropagation(); setDeleteDialogOpen(true); }}
+                                  className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-red-500"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              )}
+                              <button 
+                                title="Mark as unread"
+                                onClick={(e) => { e.stopPropagation(); handleMarkUnread(); }}
+                                className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-foreground"
+                              >
+                                <Mail className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
@@ -419,6 +467,37 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                           dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.body) }}
                         />
                       </div>
+
+                      {/* Draft Send & Edit buttons */}
+                      {msg.labels.includes('DRAFT') && (
+                        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-border/50">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const to = msg.to.map(t => t.email).join(', ');
+                              const body = htmlToPlainText(msg.body);
+                              setDraftSendConfirm({ to, subject: msg.subject, body });
+                            }}
+                            className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97]"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Send
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const to = msg.to.map(t => t.email).join(', ');
+                              const body = htmlToPlainText(msg.body);
+                              store.setComposeData({ to, subject: msg.subject, body });
+                              store.setComposeOpen(true);
+                            }}
+                            className="flex items-center gap-1.5 rounded-lg bg-background px-4 py-2 text-xs font-medium text-foreground transition-all hover:bg-muted border border-border/60 active:scale-[0.97]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </details>
@@ -510,6 +589,72 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Draft Send Confirmation Dialog */}
+      {draftSendConfirm && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-[340px] rounded-2xl border border-border bg-background shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+              <Send className="h-4 w-4 text-primary" />
+              <h3 className="text-sm font-semibold text-foreground">Send Draft</h3>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <p className="text-xs text-muted-foreground">Are you sure you want to send this draft?</p>
+              <div className="rounded-lg border border-border bg-muted/50 p-3 text-xs space-y-1.5">
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground font-medium w-12 shrink-0">To:</span>
+                  <span className="font-semibold text-foreground truncate">{draftSendConfirm.to}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground font-medium w-12 shrink-0">Subject:</span>
+                  <span className="font-semibold text-foreground truncate">{draftSendConfirm.subject}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+              <button
+                onClick={() => setDraftSendConfirm(null)}
+                disabled={isSendingDraft}
+                className="rounded-lg border border-border bg-muted px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  setIsSendingDraft(true);
+                  try {
+                    const formattedBody = draftSendConfirm.body.replace(/\n/g, '<br/>');
+                    await sendEmailAction(draftSendConfirm.to, draftSendConfirm.subject, formattedBody);
+                    setDraftSendConfirm(null);
+                    toast.success('Email sent successfully!');
+                    // Remove from UI
+                    setEmails((prev) => prev.filter((e) => e.id !== latestEmail.id));
+                    setSelectedEmailId(null);
+                  } catch (err: any) {
+                    toast.error(`Failed to send: ${err.message}`);
+                  } finally {
+                    setIsSendingDraft(false);
+                  }
+                }}
+                disabled={isSendingDraft}
+                className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              >
+                {isSendingDraft ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3 w-3" />
+                    Confirm Send
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

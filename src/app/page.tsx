@@ -15,6 +15,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useEmailStore } from '@/stores/emailStore';
 import { useEmailSync } from '@/hooks/useEmailSync';
 import { useEmailClassifier } from '@/hooks/useEmailClassifier';
+import { useMediaQuery } from '@/hooks/use-media-query';
 
 export default function Home() {
   const {
@@ -33,6 +34,7 @@ export default function Home() {
   } = useEmailStore();
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
 
   // Start polling in the background (polls every 30 seconds by default)
   useEmailSync();
@@ -40,6 +42,7 @@ export default function Home() {
   // Categorize emails
   useEmailClassifier();
 
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   // Fetch initial emails when the active folder or search query changes
@@ -191,6 +194,8 @@ export default function Home() {
       <div className="hidden md:flex">
         <SidebarNav
           activeFolder={activeFolder}
+          isCollapsed={isDesktopSidebarCollapsed}
+          onToggleCollapse={() => setIsDesktopSidebarCollapsed(!isDesktopSidebarCollapsed)}
           onFolderChange={(id) => {
             setActiveFolder(id);
             setActiveCategory('All'); // Reset category filter on folder switch
@@ -223,7 +228,7 @@ export default function Home() {
 
       {/* Center: Email List (Hidden on mobile if an email is selected) */}
       <div className={cn(
-        "h-full w-full shrink-0 md:w-80 lg:w-96 md:flex",
+        "h-full w-full shrink-0 md:w-64 lg:w-72 md:flex",
         selectedEmailId ? "hidden" : "flex"
       )}>
         <EmailList
@@ -259,15 +264,12 @@ export default function Home() {
         />
       </div>
 
-      {/* Right: AI Chat Sidebar */}
-      <div className="hidden lg:block">
+      {/* Right: AI Chat Sidebar (Conditionally render based on hook to prevent portal rendering) */}
+      {isDesktop ? (
         <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} />
-      </div>
-
-      {/* Mobile Chat Sidebar */}
-      <div className="lg:hidden">
+      ) : (
         <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} isMobile />
-      </div>
+      )}
 
       {/* Compose Modal Overlay */}
       <ComposeModal 

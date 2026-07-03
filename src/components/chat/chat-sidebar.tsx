@@ -6,7 +6,7 @@ import { DefaultChatTransport } from 'ai';
 import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2, X, RefreshCw, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEmailStore } from '@/stores/emailStore';
-import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction } from '@/app/actions/mail';
+import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction, toggleStarEmailAction } from '@/app/actions/mail';
 import { formatDistanceToNow } from 'date-fns';
 
 import { Sheet, SheetContent } from '@/components/ui/sheet';
@@ -19,6 +19,7 @@ interface ChatSidebarProps {
 
 export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const executedToolsRef = useRef<Set<string>>(new Set());
   const [inputValue, setInputValue] = useState('');
   const [chatSummary, setChatSummary] = useState<string>('');
@@ -204,6 +205,22 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             return cacheAndReturn('SUCCESS: Restored email to inbox.');
           case 'markAsRead':
             return cacheAndReturn('SUCCESS: Marked email as read.');
+          case 'starEmail':
+            await toggleStarEmailAction(args.emailId, true);
+            store.setEmails(store.emails.map(e => e.id === args.emailId ? { ...e, isStarred: true } : e));
+            return cacheAndReturn('SUCCESS: Starred email.');
+          case 'unstarEmail':
+            await toggleStarEmailAction(args.emailId, false);
+            if (store.activeFolder === 'starred') {
+              store.setEmails(store.emails.filter(e => e.id !== args.emailId));
+              if (store.selectedEmailId === args.emailId) {
+                store.setSelectedEmailId(null);
+                store.setActiveThread(null);
+              }
+            } else {
+              store.setEmails(store.emails.map(e => e.id === args.emailId ? { ...e, isStarred: false } : e));
+            }
+            return cacheAndReturn('SUCCESS: Unstarred email.');
 
           default:
             return cacheAndReturn('Tool executed');
@@ -252,10 +269,18 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
           setSummarizedCount(newSummarizedCount); // Advance the counter instead of deleting messages
         }
       })
-      .catch(err => console.error('Failed to summarize chat:', err))
+      .catch(err => console.error('[Chat] Background summarization failed:', err))
       .finally(() => setIsSummarizing(false));
     }
-  }, [messages, chatSummary, isSummarizing, status, summarizedCount]);
+  }, [messages, summarizedCount, isSummarizing, status, chatSummary]);
+
+  // Auto-resize the text area
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+    }
+  }, [inputValue]);
 
   const isStreaming = status === 'streaming' || status === 'submitted';
 
@@ -305,20 +330,18 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
       className={cn(
         'flex h-full flex-col bg-card transition-all duration-300',
         !isMobile && 'border-l border-border',
-        !isMobile && (isOpen ? 'w-80' : 'w-0 overflow-hidden border-l-0'),
+        !isMobile && (isOpen ? 'w-[380px]' : 'w-0 overflow-hidden border-l-0'),
       )}
     >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/70">
-              <Bot className="h-4 w-4 text-primary-foreground" />
-            </div>
+        <div className="border-b border-border p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" />
             <div>
-              <h3 className="text-sm font-semibold text-foreground">AI Assistant</h3>
-              <p className="text-[11px] text-muted-foreground">Powered by Gemini</p>
+              <h2 className="font-semibold text-foreground">AI Assistant</h2>
             </div>
           </div>
+          {/* Close button for both mobile and desktop inline views */}
           <button
             onClick={onToggle}
             className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -363,12 +386,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                 key={msg.id}
                 className={cn('flex gap-2.5', msg.role === 'user' ? 'justify-end' : 'justify-start')}
               >
-                {msg.role === 'assistant' && (
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/10">
-                    <Bot className="h-3.5 w-3.5 text-primary" />
-                  </div>
-                )}
-                <div className="max-w-[85%] space-y-1.5">
+                <div className={cn("space-y-1.5", msg.role === 'assistant' ? "w-full pr-4" : "max-w-[85%]")}>
                   {/* Tool invocation indicators */}
                   {msg.role === 'assistant' && toolParts.map((part: any) => {
                     // Extract toolName: could be part.toolName or derived from part.type ('tool-summarizeEmail' → 'summarizeEmail')
@@ -586,6 +604,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
         <div className="border-t border-border p-4">
           <div className="flex items-end gap-2">
             <textarea
+              ref={textareaRef}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => {
@@ -596,7 +615,8 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
               }}
               placeholder="Ask me anything about your emails..."
               rows={1}
-              className="max-h-24 min-h-[40px] flex-1 resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
+              style={{ maxHeight: '50vh' }}
+              className="min-h-[40px] flex-1 resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
             />
             <button
               onClick={handleSend}
@@ -616,10 +636,10 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
       {!isOpen && !isMobile && (
         <button
           onClick={onToggle}
-          className="absolute right-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-lg transition-all hover:bg-muted hover:shadow-xl"
+          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg transition-all hover:bg-muted hover:shadow-xl hover:scale-105 active:scale-95"
         >
-          <Sparkles className="h-4 w-4 text-primary" />
-          AI Assistant
+          <Sparkles className="h-5 w-5 text-primary" />
+          Ask AI
         </button>
       )}
       

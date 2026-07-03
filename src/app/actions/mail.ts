@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/lib/auth';
-import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread } from '@/lib/gmail';
+import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread, toggleStarMessage, createDraft, emptyTrash } from '@/lib/gmail';
 import { Email } from '@/types/email';
 
 export interface FetchEmailsResponse {
@@ -96,6 +96,19 @@ export async function markEmailAsUnreadAction(messageId: string): Promise<void> 
   }
 }
 
+export async function toggleStarEmailAction(messageId: string, isStarred: boolean): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await toggleStarMessage(session.accessToken, messageId, isStarred);
+  } catch (error) {
+    console.error('Failed to toggle star:', error);
+    throw new Error('Failed to toggle star');
+  }
+}
+
 export async function trashEmailAction(messageId: string): Promise<void> {
   try {
     const session = await auth();
@@ -119,6 +132,19 @@ export async function untrashEmailAction(messageId: string): Promise<void> {
   } catch (error) {
     console.error('Failed to restore email:', error);
     throw new Error('Failed to restore email');
+  }
+}
+
+export async function emptyTrashAction(): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await emptyTrash(session.accessToken);
+  } catch (error) {
+    console.error('Failed to empty trash:', error);
+    throw new Error('Failed to empty trash');
   }
 }
 
@@ -152,6 +178,37 @@ export async function sendEmailAction(
   } catch (error) {
     console.error('Failed to send email:', error);
     throw new Error('Failed to send email');
+  }
+}
+
+/**
+ * Server action to save a draft without sending it.
+ */
+export async function saveDraftAction(
+  to: string,
+  subject: string,
+  body: string,
+  options?: {
+    inReplyTo?: string;
+    references?: string;
+    threadId?: string;
+  }
+): Promise<void> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+
+    await createDraft(session.accessToken, {
+      to,
+      subject,
+      body,
+      ...options,
+    });
+  } catch (error) {
+    console.error('Failed to save draft:', error);
+    throw new Error('Failed to save draft');
   }
 }
 

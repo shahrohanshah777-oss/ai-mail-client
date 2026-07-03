@@ -13,7 +13,7 @@ export default function SignInPage() {
             <Bot className="h-5 w-5 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white">
-            Inbox<span className="text-white/80">AI</span>
+            M<span className="text-white/80">A<span style={{ fontFamily: '"MS UI Gothic", sans-serif' }}>I</span></span>L
           </h1>
         </div>
 
@@ -59,7 +59,7 @@ export default function SignInPage() {
           </div>
         </div>
 
-        <p className="text-sm text-white/50">© 2025 InboxAI. Built with Next.js & AI.</p>
+        <p className="text-sm text-white/50">© 2025 MAIL. Built with Next.js & AI.</p>
       </div>
 
       {/* Right panel — Sign in form */}
@@ -71,7 +71,7 @@ export default function SignInPage() {
               <Bot className="h-4.5 w-4.5 text-primary-foreground" />
             </div>
             <h1 className="text-lg font-semibold tracking-tight text-foreground">
-              Inbox<span className="text-primary">AI</span>
+              M<span className="text-primary">A<span style={{ fontFamily: '"MS UI Gothic", sans-serif' }}>I</span></span>L
             </h1>
           </div>
 

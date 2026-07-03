@@ -1,11 +1,14 @@
 'use client';
 
-import { Search, Inbox, Menu, Loader2 } from 'lucide-react';
+import { Search, Inbox, Menu, Loader2, Trash2 } from 'lucide-react';
 import { Email } from '@/types/email';
 import { EmailListItem } from './email-list-item';
 import { EmailListSkeleton } from './email-list-skeleton';
 import { useEmailStore } from '@/stores/emailStore';
+import { emptyTrashAction } from '@/app/actions/mail';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { useState } from 'react';
 
 interface EmailListProps {
   emails: Email[];
@@ -34,9 +37,26 @@ export function EmailList({
   onSearchChange,
   onMenuClick,
 }: EmailListProps) {
-  const { activeCategory, setActiveCategory } = useEmailStore();
+  const { activeCategory, setActiveCategory, setEmails, emails: storeEmails } = useEmailStore();
+  const [isEmptying, setIsEmptying] = useState(false);
+  const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
 
   const categories = ['All', 'Primary', 'Promotions', 'Social', 'Updates', 'Forums', 'Spam'];
+
+  const handleEmptyBin = async () => {
+    setIsEmptying(true);
+    try {
+      await emptyTrashAction();
+      // Optimistically clear the local store
+      setEmails(storeEmails.filter(e => !e.labels.includes('TRASH')));
+      toast.success('Bin emptied successfully');
+      setShowEmptyConfirm(false);
+    } catch (error) {
+      toast.error('Failed to empty bin');
+    } finally {
+      setIsEmptying(false);
+    }
+  };
 
   const filteredEmails = emails.filter((email) => {
     if (activeCategory === 'All') return true;
@@ -76,9 +96,21 @@ export function EmailList({
             </button>
             <h2 className="text-lg font-semibold text-foreground">{folderName}</h2>
           </div>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            {isLoading ? '...' : `${emails.length} emails`}
-          </span>
+          <div className="flex items-center gap-2">
+            {folderName === 'Bin' && groupedEmails.length > 0 && (
+              <button
+                onClick={() => setShowEmptyConfirm(true)}
+                disabled={isEmptying}
+                className="flex items-center gap-1.5 rounded-lg bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
+              >
+                {isEmptying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Empty bin now
+              </button>
+            )}
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              {isLoading ? '...' : `${groupedEmails.length} emails`}
+            </span>
+          </div>
         </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -158,6 +190,48 @@ export function EmailList({
           </div>
         )}
       </div>
+
+      {/* Empty Bin Confirmation Dialog */}
+      {showEmptyConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-[340px] rounded-2xl border border-border bg-background shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex flex-col items-center justify-center space-y-4 px-6 py-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
+                <Trash2 className="h-6 w-6 text-destructive" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-foreground">Empty Bin</h3>
+                <p className="text-xs text-muted-foreground">
+                  Are you sure you want to permanently delete all messages in the bin? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 border-t border-border px-5 py-4">
+              <button
+                onClick={() => setShowEmptyConfirm(false)}
+                disabled={isEmptying}
+                className="flex-1 rounded-xl border border-border bg-muted px-4 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleEmptyBin}
+                disabled={isEmptying}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-destructive px-4 py-2.5 text-xs font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50"
+              >
+                {isEmptying ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Emptying...
+                  </>
+                ) : (
+                  'Empty Bin'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
