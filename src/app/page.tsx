@@ -3,11 +3,11 @@
 import { useMemo, useEffect } from 'react';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { EmailList } from '@/components/mail/email-list';
-import { EmailDetail } from '@/components/mail/email-detail';
+import { ThreadView } from '@/components/mail/thread-view';
 import { ComposeModal } from '@/components/mail/compose-modal';
 import { ChatSidebar } from '@/components/chat/chat-sidebar';
 import { mockFolders } from '@/lib/mock-data';
-import { fetchEmailsAction, markEmailAsReadAction } from '@/app/actions/mail';
+import { fetchEmailsAction, markEmailAsReadAction, fetchThreadAction } from '@/app/actions/mail';
 import { Email } from '@/types/email';
 import { useDebounce } from '@/hooks/use-debounce';
 import { useEmailStore } from '@/stores/emailStore';
@@ -18,6 +18,7 @@ export default function Home() {
   const {
     activeFolder, setActiveFolder,
     setActiveCategory,
+    activeThread, setActiveThread,
     selectedEmailId, setSelectedEmailId,
     isChatOpen, setChatOpen,
     isComposeOpen, setComposeOpen,
@@ -51,7 +52,17 @@ export default function Home() {
           setIsLoading(false);
           // Auto-select the first email if we have data
           if (data.emails.length > 0) {
-            setSelectedEmailId(data.emails[0].id);
+            const firstEmail = data.emails[0];
+            setSelectedEmailId(firstEmail.id);
+            setActiveThread(null);
+            fetchThreadAction(firstEmail.threadId)
+              .then((thread) => {
+                if (isMounted) setActiveThread(thread);
+              })
+              .catch((err) => console.error('Failed to fetch initial thread:', err));
+          } else {
+            setSelectedEmailId(null);
+            setActiveThread(null);
           }
         }
       })
@@ -106,6 +117,15 @@ export default function Home() {
         console.error('Failed to mark as read on server', err);
       }
     }
+    
+    // Fetch thread
+    try {
+      setActiveThread(null); // Show loading state
+      const thread = await fetchThreadAction(email?.threadId || id);
+      setActiveThread(thread);
+    } catch (error) {
+      console.error('Failed to fetch thread:', error);
+    }
   };
 
   const activeFolderName = useMemo(
@@ -117,6 +137,8 @@ export default function Home() {
     () => emails.find((e) => e.id === selectedEmailId) ?? null,
     [selectedEmailId, emails],
   );
+
+  const isLoadingThread = selectedEmailId !== null && activeThread === null;
 
   const handleComposeClick = () => {
     setComposeData(undefined); // Fresh compose
@@ -190,10 +212,14 @@ export default function Home() {
         />
       </div>
 
-      {/* Center-Right: Email Detail */}
-      <EmailDetail
-        email={selectedEmail}
-        onBack={() => setSelectedEmailId(null)}
+      {/* Center-Right: Email Detail (Thread View) */}
+      <ThreadView
+        thread={activeThread}
+        isLoading={isLoadingThread}
+        onBack={() => {
+          setSelectedEmailId(null);
+          setActiveThread(null);
+        }}
         onReply={handleReply}
         onForward={handleForward}
         onQuickReply={handleQuickReply}
