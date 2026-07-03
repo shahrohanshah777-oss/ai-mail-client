@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, Inbox, Loader2 } from 'lucide-react';
+import { Search, Inbox, Menu, Loader2 } from 'lucide-react';
 import { Email } from '@/types/email';
 import { EmailListItem } from './email-list-item';
 import { EmailListSkeleton } from './email-list-skeleton';
@@ -18,6 +18,7 @@ interface EmailListProps {
   onLoadMore?: () => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+  onMenuClick?: () => void;
 }
 
 export function EmailList({
@@ -31,6 +32,7 @@ export function EmailList({
   onLoadMore,
   searchQuery = '',
   onSearchChange,
+  onMenuClick,
 }: EmailListProps) {
   const { activeCategory, setActiveCategory } = useEmailStore();
 
@@ -64,7 +66,16 @@ export function EmailList({
       {/* Header with search */}
       <div className="flex flex-col gap-3 border-b border-border px-4 py-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground">{folderName}</h2>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onMenuClick}
+              className="md:hidden flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition-colors hover:bg-muted"
+            >
+              <Menu className="h-4 w-4 text-foreground" />
+              <span className="sr-only">Open menu</span>
+            </button>
+            <h2 className="text-lg font-semibold text-foreground">{folderName}</h2>
+          </div>
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {isLoading ? '...' : `${emails.length} emails`}
           </span>

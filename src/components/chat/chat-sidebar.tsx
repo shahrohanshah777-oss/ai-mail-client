@@ -9,12 +9,15 @@ import { useEmailStore } from '@/stores/emailStore';
 import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction } from '@/app/actions/mail';
 import { formatDistanceToNow } from 'date-fns';
 
+import { Sheet, SheetContent } from '@/components/ui/sheet';
+
 interface ChatSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
+  isMobile?: boolean;
 }
 
-export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
+export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const executedToolsRef = useRef<Set<string>>(new Set());
   const [inputValue, setInputValue] = useState('');
@@ -297,26 +300,14 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
     summarizeEmail: '✨ Summarized email',
   };
 
-  return (
-    <>
-      {/* Toggle button when closed */}
-      {!isOpen && (
-        <button
-          onClick={onToggle}
-          className="absolute right-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-lg transition-all hover:bg-muted hover:shadow-xl"
-        >
-          <Sparkles className="h-4 w-4 text-primary" />
-          AI Assistant
-        </button>
+  const sidebarContent = (
+    <div
+      className={cn(
+        'flex h-full flex-col bg-card transition-all duration-300',
+        !isMobile && 'border-l border-border',
+        !isMobile && (isOpen ? 'w-80' : 'w-0 overflow-hidden border-l-0'),
       )}
-
-      {/* Sidebar panel */}
-      <div
-        className={cn(
-          'flex h-full flex-col border-l border-border bg-card transition-all duration-300',
-          isOpen ? 'w-80' : 'w-0 overflow-hidden border-l-0',
-        )}
-      >
+    >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -616,7 +607,41 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
             </button>
           </div>
         </div>
-      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Toggle button when closed */}
+      {!isOpen && !isMobile && (
+        <button
+          onClick={onToggle}
+          className="absolute right-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-lg transition-all hover:bg-muted hover:shadow-xl"
+        >
+          <Sparkles className="h-4 w-4 text-primary" />
+          AI Assistant
+        </button>
+      )}
+      
+      {/* Mobile Toggle Button (Floating FAB) */}
+      {!isOpen && isMobile && (
+        <button
+          onClick={onToggle}
+          className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 hover:shadow-xl"
+        >
+          <Sparkles className="h-6 w-6" />
+        </button>
+      )}
+
+      {isMobile ? (
+        <Sheet open={isOpen} onOpenChange={(open) => !open && onToggle()}>
+          <SheetContent side="right" className="w-[85vw] p-0 sm:w-96 border-l-0">
+            {sidebarContent}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        sidebarContent
+      )}
 
       {/* Send Confirmation Dialog */}
       {sendConfirmDraft && (

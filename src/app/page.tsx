@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { EmailList } from '@/components/mail/email-list';
 import { ThreadView } from '@/components/mail/thread-view';
 import { ComposeModal } from '@/components/mail/compose-modal';
 import { ChatSidebar } from '@/components/chat/chat-sidebar';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { mockFolders } from '@/lib/mock-data';
 import { fetchEmailsAction, markEmailAsReadAction, fetchThreadAction } from '@/app/actions/mail';
 import { Email } from '@/types/email';
@@ -30,6 +32,8 @@ export default function Home() {
     composeData, setComposeData,
   } = useEmailStore();
 
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
   // Start polling in the background (polls every 30 seconds by default)
   useEmailSync();
   
@@ -50,8 +54,8 @@ export default function Home() {
           setEmails(data.emails);
           setNextPageToken(data.nextPageToken);
           setIsLoading(false);
-          // Auto-select the first email if we have data
-          if (data.emails.length > 0) {
+          // Auto-select the first email if we have data and we are not on mobile
+          if (data.emails.length > 0 && window.innerWidth >= 768) {
             const firstEmail = data.emails[0];
             setSelectedEmailId(firstEmail.id);
             setActiveThread(null);
@@ -183,21 +187,45 @@ export default function Home() {
   };
 
   return (
-    <div className="relative flex h-full">
-      {/* Left: Sidebar Navigation */}
-      <SidebarNav
-        activeFolder={activeFolder}
-        onFolderChange={(id) => {
-          setActiveFolder(id);
-          setActiveCategory('All'); // Reset category filter on folder switch
-          setSelectedEmailId(null);
-          setSearchQuery('');
-        }}
-        onComposeClick={handleComposeClick}
-      />
+    <div className="relative flex h-full overflow-hidden">
+      <div className="hidden md:flex">
+        <SidebarNav
+          activeFolder={activeFolder}
+          onFolderChange={(id) => {
+            setActiveFolder(id);
+            setActiveCategory('All'); // Reset category filter on folder switch
+            setSelectedEmailId(null);
+            setSearchQuery('');
+          }}
+          onComposeClick={handleComposeClick}
+        />
+      </div>
 
-      {/* Center: Email List */}
-      <div className="w-80 shrink-0 lg:w-96">
+      {/* Mobile Sidebar Navigation (Sheet) */}
+      <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+        <SheetContent side="left" className="p-0 w-fit max-w-fit border-none" showCloseButton={false}>
+          <SidebarNav
+            activeFolder={activeFolder}
+            onFolderChange={(id) => {
+              setActiveFolder(id);
+              setActiveCategory('All');
+              setSelectedEmailId(null);
+              setSearchQuery('');
+              setIsMobileMenuOpen(false); // Close menu on navigation
+            }}
+            onComposeClick={() => {
+              handleComposeClick();
+              setIsMobileMenuOpen(false); // Close menu on compose
+            }}
+          />
+        </SheetContent>
+      </Sheet>
+
+      {/* Center: Email List (Hidden on mobile if an email is selected) */}
+      <div className={cn(
+        "h-full w-full shrink-0 md:w-80 lg:w-96 md:flex",
+        selectedEmailId ? "hidden" : "flex"
+      )}>
         <EmailList
           emails={emails}
           selectedEmailId={selectedEmailId}
@@ -209,24 +237,37 @@ export default function Home() {
           onLoadMore={handleLoadMore}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          onMenuClick={() => setIsMobileMenuOpen(true)}
         />
       </div>
 
-      {/* Center-Right: Email Detail (Thread View) */}
-      <ThreadView
-        thread={activeThread}
-        isLoading={isLoadingThread}
-        onBack={() => {
-          setSelectedEmailId(null);
-          setActiveThread(null);
-        }}
-        onReply={handleReply}
-        onForward={handleForward}
-        onQuickReply={handleQuickReply}
-      />
+      {/* Center-Right: Email Detail (Thread View) (Hidden on mobile if NO email is selected) */}
+      <div className={cn(
+        "h-full w-full flex-1 min-w-0 md:flex",
+        !selectedEmailId ? "hidden" : "flex"
+      )}>
+        <ThreadView
+          thread={activeThread}
+          isLoading={isLoadingThread}
+          onBack={() => {
+            setSelectedEmailId(null);
+            setActiveThread(null);
+          }}
+          onReply={handleReply}
+          onForward={handleForward}
+          onQuickReply={handleQuickReply}
+        />
+      </div>
 
       {/* Right: AI Chat Sidebar */}
-      <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} />
+      <div className="hidden lg:block">
+        <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} />
+      </div>
+
+      {/* Mobile Chat Sidebar */}
+      <div className="lg:hidden">
+        <ChatSidebar isOpen={isChatOpen} onToggle={() => setChatOpen(!isChatOpen)} isMobile />
+      </div>
 
       {/* Compose Modal Overlay */}
       <ComposeModal 
