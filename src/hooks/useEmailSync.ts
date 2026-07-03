@@ -76,10 +76,17 @@ export function useEmailSync(pollingIntervalMs = 30000) {
       };
     });
 
+    // 3. Fallback: Add robust polling (every 5 seconds) to simulate instantaneous 
+    // updates in local development where Pub/Sub webhooks cannot reach localhost.
+    const intervalId = setInterval(() => {
+      pollForChanges();
+    }, 5000); // 5 seconds for near-instant updates
+
     return () => {
       if (eventSource) {
         eventSource.close();
       }
+      clearInterval(intervalId);
     };
   }, [status, setEmails]);
 

@@ -12,7 +12,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'AI Mail Client',
+  title: 'MAIL',
   description: 'An intelligent email client powered by AI',
 };
 

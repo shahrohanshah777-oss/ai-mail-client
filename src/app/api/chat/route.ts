@@ -194,6 +194,14 @@ Contextual Command Guidelines:
           description: 'Toggle the read status of an email (mark as read).',
           inputSchema: z.object({ emailId: z.string() }),
         }),
+        starEmail: tool({
+          description: 'Star a specific email to mark it as important.',
+          inputSchema: z.object({ emailId: z.string() }),
+        }),
+        unstarEmail: tool({
+          description: 'Unstar a specific email to remove it from the starred folder.',
+          inputSchema: z.object({ emailId: z.string() }),
+        }),
 
         summarizeEmail: tool({
           description: 'Summarize the currently open email. Returns a concise bullet-point summary. Always prefer using this tool over manually summarizing from the snippet.',

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { X, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
-import { sendEmailAction } from '@/app/actions/mail';
+import { sendEmailAction, saveDraftAction } from '@/app/actions/mail';
 
 export interface ComposeData {
   to?: string;
@@ -77,6 +77,37 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
     }
   };
 
+  const handleClose = async () => {
+    // If there is any content, save as draft before closing
+    if (to.trim() || subject.trim() || body.trim()) {
+      try {
+        const formattedBody = body.replace(/\n/g, '<br/>');
+        // Fire and forget, don't block closing
+        saveDraftAction(to, subject, formattedBody, {
+          inReplyTo: initialData?.inReplyTo,
+          references: initialData?.references,
+          threadId: initialData?.threadId,
+        }).then(() => {
+          toast.success('Saved to Drafts');
+        }).catch(err => console.error('Draft save failed:', err));
+      } catch (error) {
+        console.error('Failed to save draft:', error);
+      }
+    }
+    
+    setTo('');
+    setSubject('');
+    setBody('');
+    onClose();
+  };
+
+  const handleDiscard = () => {
+    setTo('');
+    setSubject('');
+    setBody('');
+    onClose();
+  };
+
   const title = initialData?.inReplyTo
     ? 'Reply'
     : initialData?.subject?.startsWith('Fwd:')
@@ -90,7 +121,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
         <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <X className="h-4 w-4" />
@@ -134,7 +165,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border bg-muted/30 px-6 py-4">
           <button
-            onClick={onClose}
+            onClick={handleDiscard}
             className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             Discard

@@ -299,11 +299,12 @@ export async function sendEmail(
 ): Promise<void> {
   // Construct RFC 2822 email string
   const emailLines = [
-    `To: ${options.to}`,
-    `Subject: ${options.subject}`,
     'Content-Type: text/html; charset="UTF-8"',
     'MIME-Version: 1.0',
   ];
+
+  if (options.to) emailLines.push(`To: ${options.to}`);
+  if (options.subject) emailLines.push(`Subject: ${options.subject}`);
 
   // Add threading headers for replies
   if (options.inReplyTo) {
@@ -342,6 +343,58 @@ export async function sendEmail(
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
     throw new Error(`Failed to send email: ${JSON.stringify(error)}`);
+  }
+}
+
+/**
+ * Save an email as a draft without sending it.
+ */
+export async function createDraft(
+  accessToken: string,
+  options: {
+    to: string;
+    subject: string;
+    body: string;
+    inReplyTo?: string;
+    references?: string;
+    threadId?: string;
+  },
+): Promise<void> {
+  const emailLines = [
+    'Content-Type: text/html; charset="UTF-8"',
+    'MIME-Version: 1.0',
+  ];
+
+  if (options.to) emailLines.push(`To: ${options.to}`);
+  if (options.subject) emailLines.push(`Subject: ${options.subject}`);
+  if (options.inReplyTo) emailLines.push(`In-Reply-To: ${options.inReplyTo}`);
+  if (options.references) emailLines.push(`References: ${options.references}`);
+
+  emailLines.push('', options.body);
+  
+  const encodedEmail = Buffer.from(emailLines.join('\r\n'))
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+  const messagePayload: Record<string, string> = { raw: encodedEmail };
+  if (options.threadId) {
+    messagePayload.threadId = options.threadId;
+  }
+    
+  const res = await fetch(`${GMAIL_API_BASE}/drafts`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ message: messagePayload }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Failed to save draft: ${JSON.stringify(error)}`);
   }
 }
 
@@ -394,6 +447,32 @@ export async function markMessageAsUnread(
 }
 
 /**
+ * Toggle the STARRED label on a message.
+ */
+export async function toggleStarMessage(
+  accessToken: string,
+  messageId: string,
+  isStarred: boolean,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      addLabelIds: isStarred ? ['STARRED'] : [],
+      removeLabelIds: isStarred ? [] : ['STARRED'],
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
  * Move a message to the trash.
  */
 export async function trashMessage(
@@ -412,22 +491,57 @@ export async function trashMessage(
 }
 
 /**
+ * Empty the trash by permanently deleting all messages in TRASH.
+ */
+export async function emptyTrash(accessToken: string): Promise<void> {
+  let pageToken: string | undefined = undefined;
+  
+  do {
+    const listUrl = new URL(`${GMAIL_API_BASE}/messages`);
+    listUrl.searchParams.append('labelIds', 'TRASH');
+    listUrl.searchParams.append('maxResults', '1000');
+    if (pageToken) listUrl.searchParams.append('pageToken', pageToken);
+    
+    const listRes = await fetch(listUrl.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    
+    if (!listRes.ok) break;
+    const listData = await listRes.json();
+    
+    if (!listData.messages || listData.messages.length === 0) break;
+    
+    const ids = listData.messages.map((m: any) => m.id);
+    
+    const batchRes = await fetch(`${GMAIL_API_BASE}/messages/batchDelete`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ ids })
+    });
+    
+    if (!batchRes.ok) {
+      const errorData = await batchRes.json().catch(() => ({}));
+      console.error('Failed to batch delete trash:', errorData);
+      throw new Error(`Gmail API error (${batchRes.status}): ${JSON.stringify(errorData)}`);
+    }
+    
+    pageToken = listData.nextPageToken;
+  } while (pageToken);
+}
+
+/**
  * Restore a message from the trash to the Inbox.
  */
 export async function untrashMessage(
   accessToken: string,
   messageId: string,
 ): Promise<void> {
-  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/untrash`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      addLabelIds: ['INBOX'],
-      removeLabelIds: ['TRASH'],
-    }),
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
 
   if (!res.ok) {
