@@ -30,10 +30,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    /**
-     * Store the Google access_token and refresh_token in the JWT
-     * so we can use them to call the Gmail API on behalf of the user.
-     */
     async jwt({ token, account }) {
       if (account) {
         token.accessToken = account.access_token;
@@ -42,20 +38,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           ? account.expires_at * 1000
           : Date.now() + 3600 * 1000;
       }
-
-      // Return the token if it hasn't expired yet
       if (Date.now() < (token.accessTokenExpires as number)) {
         return token;
       }
-
-      // Access token has expired, try to refresh it
       return await refreshAccessToken(token);
     },
-
-    /**
-     * Expose the access token to the client session so API routes
-     * can use it to call Gmail APIs.
-     */
     async session({ session, token }) {
       session.accessToken = token.accessToken as string;
       session.error = token.error as string | undefined;

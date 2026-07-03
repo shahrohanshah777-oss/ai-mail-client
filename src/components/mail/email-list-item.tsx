@@ -15,6 +15,7 @@ export function EmailListItem({ email, isSelected, onClick }: EmailListItemProps
   return (
     <button
       onClick={onClick}
+      data-testid={`email-item-${email.id}`}
       className={cn(
         'group flex w-full gap-3 border-b border-border/50 px-4 py-3.5 text-left transition-all',
         isSelected

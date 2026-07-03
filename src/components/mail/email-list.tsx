@@ -117,6 +117,7 @@ export function EmailList({
           <input
             type="text"
             placeholder="Search emails..."
+            data-testid="search-input"
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
             className="w-full rounded-lg border border-input bg-muted/50 py-2 pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
@@ -143,7 +144,7 @@ export function EmailList({
       </div>
 
       {/* Email list body */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" data-testid="email-list">
         {isLoading ? (
           <EmailListSkeleton />
         ) : groupedEmails.length === 0 ? (

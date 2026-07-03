@@ -3,6 +3,7 @@
 import { auth } from '@/lib/auth';
 import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread, toggleStarMessage, createDraft, emptyTrash } from '@/lib/gmail';
 import { Email } from '@/types/email';
+import { mockEmails } from '@/lib/mock-data';
 
 export interface FetchEmailsResponse {
   emails: Email[];
@@ -17,6 +18,15 @@ export async function fetchEmailsAction(
   pageToken?: string,
   searchQuery?: string,
 ): Promise<FetchEmailsResponse> {
+  if (process.env.E2E_TEST === 'true') {
+    let filtered = [...mockEmails];
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(e => e.subject.toLowerCase().includes(q) || e.snippet.toLowerCase().includes(q));
+    }
+    return { emails: filtered, nextPageToken: undefined };
+  }
+  
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -54,6 +64,10 @@ export async function fetchEmailsAction(
  * Server action to fetch a full thread of emails.
  */
 export async function fetchThreadAction(threadId: string): Promise<Email[]> {
+  if (process.env.E2E_TEST === 'true') {
+    return mockEmails.filter(e => e.threadId === threadId);
+  }
+
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -71,6 +85,7 @@ export async function fetchThreadAction(threadId: string): Promise<Email[]> {
  * Server action to mark an email as read on Google's servers.
  */
 export async function markEmailAsReadAction(messageId: string): Promise<void> {
+  if (process.env.E2E_TEST === 'true') return;
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -162,6 +177,10 @@ export async function sendEmailAction(
     threadId?: string;
   },
 ): Promise<void> {
+  if (process.env.E2E_TEST === 'true') {
+    return; // mock send success
+  }
+
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -213,6 +232,7 @@ export async function saveDraftAction(
 }
 
 export async function getProfileHistoryIdAction(): Promise<string> {
+  if (process.env.E2E_TEST === 'true') return 'mock-history-id';
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -227,6 +247,7 @@ export async function getProfileHistoryIdAction(): Promise<string> {
 }
 
 export async function startWatchAction(): Promise<void> {
+  if (process.env.E2E_TEST === 'true') return;
   try {
     const session = await auth();
     if (!session?.accessToken) {
@@ -251,6 +272,7 @@ export interface SyncEmailsResponse {
 }
 
 export async function syncEmailsAction(startHistoryId: string): Promise<SyncEmailsResponse | null> {
+  if (process.env.E2E_TEST === 'true') return null;
   try {
     const session = await auth();
     if (!session?.accessToken) {

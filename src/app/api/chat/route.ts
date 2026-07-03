@@ -144,6 +144,7 @@ Contextual Command Guidelines:
       model: ollama('minimax-m3:cloud'),
       system: dynamicSystemPrompt,
       messages: formattedMessages,
+      // @ts-ignore - maxSteps might not be in the types for this version of ai
       maxSteps: 3,
       tools: {
         searchEmails: tool({

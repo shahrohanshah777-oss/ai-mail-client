@@ -267,7 +267,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
 
       {/* Subject Header */}
       <div className="px-6 py-5">
-        <h2 className="text-[22px] font-normal text-foreground">{latestEmail.subject}</h2>
+        <h2 className="text-[22px] font-normal text-foreground" data-testid="thread-subject">{latestEmail.subject}</h2>
         {latestEmail.labels.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {latestEmail.labels.map((label) => (
@@ -409,6 +409,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                               </button>
                               <button 
                                 title="Reply"
+                                data-testid="reply-button"
                                 onClick={(e) => { e.stopPropagation(); onReply?.(msg); }}
                                 className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-foreground"
                               >
@@ -416,6 +417,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                               </button>
                               <button 
                                 title="Forward"
+                                data-testid="forward-button"
                                 onClick={(e) => { e.stopPropagation(); onForward?.(msg); }}
                                 className="text-muted-foreground hover:bg-muted p-1.5 rounded-full transition-colors hover:text-foreground"
                               >

@@ -76,6 +76,7 @@ export function SidebarNav({ activeFolder, onFolderChange, onComposeClick, isCol
         <button
           onClick={onComposeClick}
           title={isCollapsed ? "Compose" : undefined}
+          data-testid="compose-button"
           className={cn(
             "flex items-center justify-center gap-2 rounded-lg bg-primary font-medium text-primary-foreground shadow-sm transition-all hover:bg-primary/90 hover:shadow-md active:scale-[0.98]",
             isCollapsed ? "h-12 w-12 mx-auto rounded-xl p-0" : "w-full px-4 py-2.5 text-sm"
@@ -97,6 +98,7 @@ export function SidebarNav({ activeFolder, onFolderChange, onComposeClick, isCol
               key={folder.id}
               onClick={() => onFolderChange(folder.id)}
               title={isCollapsed ? folder.name : undefined}
+              data-testid={`folder-${folder.id}`}
               className={cn(
                 'flex items-center gap-3 rounded-lg py-2 text-sm font-medium transition-all',
                 isCollapsed ? 'w-10 h-10 px-0 mx-auto justify-center' : 'w-full px-3',
