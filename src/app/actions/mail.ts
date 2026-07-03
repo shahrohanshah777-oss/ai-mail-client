@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/lib/auth';
-import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage } from '@/lib/gmail';
+import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread } from '@/lib/gmail';
 import { Email } from '@/types/email';
 
 export interface FetchEmailsResponse {
@@ -47,6 +47,23 @@ export async function fetchEmailsAction(
   } catch (error) {
     console.error('Failed to fetch emails:', error);
     throw new Error('Failed to fetch emails');
+  }
+}
+
+/**
+ * Server action to fetch a full thread of emails.
+ */
+export async function fetchThreadAction(threadId: string): Promise<Email[]> {
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+
+    return await getThread(session.accessToken, threadId);
+  } catch (error) {
+    console.error('Failed to fetch thread:', error);
+    throw new Error('Failed to fetch thread');
   }
 }
 

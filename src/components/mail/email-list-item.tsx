@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatRelativeDate } from '@/lib/format';
 
 interface EmailListItemProps {
-  email: Email;
+  email: Email & { threadCount?: number };
   isSelected: boolean;
   onClick: () => void;
 }
@@ -36,14 +36,21 @@ export function EmailListItem({ email, isSelected, onClick }: EmailListItemProps
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              'truncate text-sm',
-              !email.isRead ? 'font-semibold text-foreground' : 'font-medium text-foreground/80',
-            )}
-          >
-            {email.from.name}
-          </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className={cn(
+                  'truncate text-sm',
+                  !email.isRead ? 'font-semibold text-foreground' : 'font-medium text-foreground/80',
+                )}
+              >
+                {email.from.name}
+              </span>
+              {email.threadCount && email.threadCount > 1 && (
+                <span className="shrink-0 text-xs text-muted-foreground font-medium">
+                  {email.threadCount}
+                </span>
+              )}
+            </div>
           <span className="shrink-0 text-xs text-muted-foreground">
             {formatRelativeDate(email.date)}
           </span>

@@ -41,6 +41,24 @@ export function EmailList({
     return email.aiCategory === activeCategory;
   });
 
+  // Group emails by threadId
+  const threadGroups = new Map<string, Email[]>();
+  filteredEmails.forEach(email => {
+    const group = threadGroups.get(email.threadId) || [];
+    group.push(email);
+    threadGroups.set(email.threadId, group);
+  });
+
+  // Keep only the most recent email for each thread, but pass the count
+  const groupedEmails = Array.from(threadGroups.values()).map(group => {
+    // Sort by date descending
+    group.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return {
+      ...group[0],
+      threadCount: group.length
+    };
+  });
+
   return (
     <div className="flex h-full w-full flex-col border-r border-border bg-background">
       {/* Header with search */}
@@ -48,7 +66,7 @@ export function EmailList({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">{folderName}</h2>
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            {isLoading ? '...' : `${filteredEmails.length} emails`}
+            {isLoading ? '...' : `${emails.length} emails`}
           </span>
         </div>
         <div className="relative">
@@ -85,7 +103,7 @@ export function EmailList({
       <div className="flex-1 overflow-y-auto">
         {isLoading ? (
           <EmailListSkeleton />
-        ) : filteredEmails.length === 0 ? (
+        ) : groupedEmails.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
             <div className="rounded-full bg-muted p-4">
               <Inbox className="h-6 w-6 text-muted-foreground/60" />
@@ -99,7 +117,7 @@ export function EmailList({
           </div>
         ) : (
           <div className="pb-4">
-            {filteredEmails.map((email) => (
+            {groupedEmails.map((email) => (
               <EmailListItem
                 key={email.id}
                 email={email}

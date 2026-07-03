@@ -259,6 +259,30 @@ export async function getMessages(
 }
 
 /**
+ * Fetch a full thread (all messages in a thread).
+ */
+export async function getThread(
+  accessToken: string,
+  threadId: string,
+): Promise<Email[]> {
+  const res = await fetch(
+    `${GMAIL_API_BASE}/threads/${threadId}?format=full`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+
+  const thread = await res.json();
+  const messages: GmailMessage[] = thread.messages || [];
+  return messages.map(parseGmailMessage);
+}
+
+/**
  * Send an email via the Gmail API.
  * Supports reply threading via inReplyTo, references, and threadId.
  */

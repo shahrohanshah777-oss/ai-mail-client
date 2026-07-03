@@ -6,6 +6,7 @@ interface EmailState {
   activeFolder: string;
   activeCategory: string;
   selectedEmailId: string | null;
+  activeThread: Email[] | null;
   isChatOpen: boolean;
   isComposeOpen: boolean;
   
@@ -22,6 +23,7 @@ interface EmailState {
   setActiveFolder: (folder: string) => void;
   setActiveCategory: (category: string) => void;
   setSelectedEmailId: (id: string | null) => void;
+  setActiveThread: (thread: Email[] | null) => void;
   setChatOpen: (isOpen: boolean) => void;
   setComposeOpen: (isOpen: boolean) => void;
   
@@ -39,6 +41,7 @@ export const useEmailStore = create<EmailState>((set) => ({
   activeFolder: 'inbox',
   activeCategory: 'All',
   selectedEmailId: null,
+  activeThread: null,
   isChatOpen: true,
   isComposeOpen: false,
   
@@ -54,6 +57,7 @@ export const useEmailStore = create<EmailState>((set) => ({
   setActiveFolder: (folder) => set({ activeFolder: folder }),
   setActiveCategory: (category) => set({ activeCategory: category }),
   setSelectedEmailId: (id) => set({ selectedEmailId: id }),
+  setActiveThread: (thread) => set({ activeThread: thread }),
   setChatOpen: (isOpen) => set({ isChatOpen: isOpen }),
   setComposeOpen: (isOpen) => set({ isComposeOpen: isOpen }),
   
