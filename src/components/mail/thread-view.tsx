@@ -182,13 +182,13 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
   };
 
   return (
-    <div className="flex h-full flex-1 flex-col bg-background">
+    <div className="flex h-full flex-1 flex-col bg-background min-w-0">
       {/* Toolbar */}
       <div className="flex items-center gap-1 border-b border-border px-4 py-3">
         {onBack && (
           <button
             onClick={onBack}
-            className="mr-2 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="mr-2 md:hidden rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -322,8 +322,8 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
       </div>
 
       {/* Thread messages */}
-      <div className="flex-1 overflow-y-auto pb-6">
-        <div className="flex flex-col relative">
+      <div className="flex-1 overflow-y-auto pb-6 min-w-0">
+        <div className="flex flex-col relative min-w-0">
           {sortedThread.map((msg, index) => {
             const isLast = index === sortedThread.length - 1;
             const isFirst = index === 0;
@@ -338,7 +338,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
               <Fragment key={msg.id}>
                 <details 
                   className={cn(
-                    "group bg-background marker:content-['']",
+                    "group bg-background marker:content-[''] overflow-hidden",
                     (!isLast && !renderBubble) && "border-b border-border/50"
                   )}
                   open={isLast}
@@ -404,7 +404,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                     </div>
                     
                     {/* Body */}
-                    <div className="px-6 pl-[4.5rem]">
+                    <div className="px-4 md:px-6 pl-[3rem] md:pl-[4.5rem] w-full min-w-0">
                       {msg.hasAttachments && (
                         <div className="mb-4 flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 w-fit">
                           <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
@@ -413,10 +413,12 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
                           </span>
                         </div>
                       )}
-                      <div
-                        className="prose prose-sm max-w-none text-foreground/90 prose-headings:text-foreground prose-a:text-primary prose-strong:text-foreground"
-                        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.body) }}
-                      />
+                      <div className="w-full overflow-x-auto min-w-0">
+                        <div
+                          className="prose prose-sm max-w-none text-foreground/90 prose-headings:text-foreground prose-a:text-primary prose-strong:text-foreground min-w-0 w-full [&_img]:!max-w-full [&_img]:!h-auto"
+                          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.body) }}
+                        />
+                      </div>
                     </div>
                   </div>
                 </details>

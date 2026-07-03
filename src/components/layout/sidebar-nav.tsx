@@ -17,6 +17,7 @@ import { useSession, signOut, signIn } from 'next-auth/react';
 import { mockFolders } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { getInitials } from '@/lib/format';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 const iconMap: Record<string, LucideIcon> = {
   inbox: Inbox,
@@ -40,13 +41,16 @@ export function SidebarNav({ activeFolder, onFolderChange, onComposeClick }: Sid
   return (
     <aside className="flex h-full w-60 flex-col border-r border-border bg-sidebar">
       {/* Logo / Brand */}
-      <div className="flex items-center gap-2.5 px-5 py-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-          <Bot className="h-4.5 w-4.5 text-primary-foreground" />
+      <div className="flex items-center justify-between px-5 py-5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
+            <Bot className="h-4.5 w-4.5 text-primary-foreground" />
+          </div>
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">
+            Inbox<span className="text-primary">AI</span>
+          </h1>
         </div>
-        <h1 className="text-lg font-semibold tracking-tight text-foreground">
-          Inbox<span className="text-primary">AI</span>
-        </h1>
+        <ThemeToggle />
       </div>
 
       {/* Compose Button */}
