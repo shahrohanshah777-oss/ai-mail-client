@@ -370,8 +370,8 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                 console.log(`[DEBUG] toolPart[${i}] ALL keys:`, Object.keys(p));
                 console.log(`[DEBUG] toolPart[${i}] FULL:`, JSON.stringify(p, null, 2));
               });
-              if (msg.toolInvocations) {
-                console.log(`[DEBUG] msg.toolInvocations:`, JSON.stringify(msg.toolInvocations, null, 2));
+              if ((msg as any).toolInvocations) {
+                console.log(`[DEBUG] msg.toolInvocations:`, JSON.stringify((msg as any).toolInvocations, null, 2));
               } else {
                 console.log(`[DEBUG] msg.toolInvocations is UNDEFINED`);
               }
@@ -384,6 +384,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             return (
               <div
                 key={msg.id}
+                data-testid={`chat-message-${msg.role}`}
                 className={cn('flex gap-2.5', msg.role === 'user' ? 'justify-end' : 'justify-start')}
               >
                 <div className={cn("space-y-1.5", msg.role === 'assistant' ? "w-full pr-4" : "max-w-[85%]")}>
@@ -605,6 +606,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
           <div className="flex items-end gap-2">
             <textarea
               ref={textareaRef}
+              data-testid="chat-input"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => {
@@ -620,6 +622,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             />
             <button
               onClick={handleSend}
+              data-testid="chat-send"
               disabled={!inputValue.trim() || isStreaming}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-all hover:bg-primary/90 active:scale-95 disabled:opacity-40 disabled:hover:bg-primary"
             >
@@ -636,6 +639,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
       {!isOpen && !isMobile && (
         <button
           onClick={onToggle}
+          data-testid="chat-toggle"
           className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg transition-all hover:bg-muted hover:shadow-xl hover:scale-105 active:scale-95"
         >
           <Sparkles className="h-5 w-5 text-primary" />
@@ -647,6 +651,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
       {!isOpen && isMobile && (
         <button
           onClick={onToggle}
+          data-testid="chat-toggle"
           className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 hover:shadow-xl"
         >
           <Sparkles className="h-6 w-6" />

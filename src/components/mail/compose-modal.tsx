@@ -134,6 +134,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
             <span className="w-16 text-sm text-muted-foreground">To</span>
             <input
               type="text"
+              data-testid="compose-to"
               value={to}
               onChange={(e) => setTo(e.target.value)}
               className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -144,6 +145,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
             <span className="w-16 text-sm text-muted-foreground">Subject</span>
             <input
               type="text"
+              data-testid="compose-subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -155,6 +157,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
         {/* Body */}
         <div className="flex-1 px-6 pb-4">
           <textarea
+            data-testid="compose-body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             className="h-full w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -172,6 +175,7 @@ export function ComposeModal({ isOpen, onClose, initialData }: ComposeModalProps
           </button>
           <button
             onClick={handleSend}
+            data-testid="compose-send"
             disabled={isSending}
             className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
           >

@@ -61,6 +61,10 @@ export async function summarizeEmailAction(email: {
   sender: string;
   body: string;
 }): Promise<string> {
+  if (process.env.E2E_TEST === 'true') {
+    return '• This is a mocked summary of the email for E2E testing.\n• Action required: review the mock test.';
+  }
+
   try {
     // Strip HTML tags to get plain text
     const plainBody = email.body
@@ -105,6 +109,10 @@ export async function generateQuickRepliesAction(email: {
   sender: string;
   body: string;
 }): Promise<string[]> {
+  if (process.env.E2E_TEST === 'true') {
+    return ["Mock reply 1", "Mock reply 2", "Mock reply 3"];
+  }
+
   try {
     const plainBody = email.body
       .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
