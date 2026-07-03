@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2, X, RefreshCw, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEmailStore } from '@/stores/emailStore';
-import { sendEmailAction, trashEmailAction, untrashEmailAction } from '@/app/actions/mail';
+import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction } from '@/app/actions/mail';
+import { formatDistanceToNow } from 'date-fns';
 
 interface ChatSidebarProps {
   isOpen: boolean;
@@ -20,6 +21,9 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
   const [chatSummary, setChatSummary] = useState<string>('');
   const [summarizedCount, setSummarizedCount] = useState(0);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const toolResultsCache = useRef<Record<string, any>>({});
+  const [sendConfirmDraft, setSendConfirmDraft] = useState<{ to: string; subject: string; body: string } | null>(null);
+  const [isSendingDraft, setIsSendingDraft] = useState(false);
 
   const store = useEmailStore();
 
@@ -87,16 +91,39 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
     // @ts-expect-error - Vercel AI SDK typings say void, but it actually accepts a result string
     onToolCall: async ({ toolCall }) => {
       const { toolName } = toolCall;
+      const toolCallId = (toolCall as any).toolCallId;
       const args = (toolCall as any).args || (toolCall as any).input || {};
+      
+      // Helper to cache and return tool result
+      const cacheAndReturn = (result: string) => {
+        if (toolCallId) {
+          toolResultsCache.current[toolCallId] = result;
+        }
+        return result;
+      };
       
       try {
         switch (toolName) {
-          case 'searchEmails':
+          case 'searchEmails': {
             store.setSearchQuery(args.query);
-            return 'SUCCESS: Searched emails.';
+            // Fetch the emails specifically for the chat UI to render, limiting to 3 for chat
+            try {
+              const res = await fetchEmailsAction('inbox', undefined, args.query);
+              const topEmails = res.emails.slice(0, 3).map(e => ({
+                id: e.id,
+                from: e.from.name || e.from.email,
+                subject: e.subject,
+                snippet: e.snippet,
+                date: e.date
+              }));
+              return cacheAndReturn(JSON.stringify({ message: `Found ${res.emails.length} emails. Showing top ${topEmails.length} in chat.`, results: topEmails }));
+            } catch (err) {
+              return cacheAndReturn('SUCCESS: Searched emails (UI updated, but chat preview failed to load).');
+            }
+          }
           case 'openEmail':
             store.setSelectedEmailId(args.emailId);
-            return 'SUCCESS: Opened email.';
+            return cacheAndReturn('SUCCESS: Opened email.');
           case 'composeEmail': {
             let toAddress = args.to;
             // Fallback: if 'to' is empty and an email is selected, assume we are replying to it
@@ -104,68 +131,82 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
               const target = store.emails.find(e => e.id === store.selectedEmailId);
               if (target) toAddress = target.from.email;
             }
-            store.setComposeData({ to: toAddress, subject: args.subject, body: args.body });
-            store.setComposeOpen(true);
-            return 'SUCCESS: Compose modal opened with the provided details.';
+            const payload = { to: toAddress, subject: args.subject, body: args.body };
+            store.setComposeData(payload);
+            return cacheAndReturn(JSON.stringify({ status: 'SUCCESS: Draft ready.', draft: payload }));
+          }
+          case 'sendDraft': {
+            const draft = store.composeData;
+            if (!draft || (!draft.to && !draft.subject && !draft.body)) {
+              return cacheAndReturn('Error: No draft found. Please compose or draft an email first.');
+            }
+            setSendConfirmDraft({ to: draft.to || '', subject: draft.subject || '', body: draft.body || '' });
+            return cacheAndReturn('SUCCESS: Send confirmation popup opened.');
           }
           case 'replyToEmail': {
             const replyEmailId = args.emailId || store.selectedEmailId;
             const targetEmail = store.emails.find(e => e.id === replyEmailId);
-            if (!targetEmail) return 'Error: No email selected to reply to.';
+            if (!targetEmail) return cacheAndReturn('Error: No email selected to reply to.');
             
             const replySubject = targetEmail.subject.startsWith('Re:') ? targetEmail.subject : `Re: ${targetEmail.subject}`;
-            store.setComposeData({ to: targetEmail.from.email, subject: replySubject, body: args.body || '' });
-            store.setComposeOpen(true);
-            return 'SUCCESS: Reply modal opened.';
+            const payload = { to: targetEmail.from.email, subject: replySubject, body: args.body || '' };
+            store.setComposeData(payload);
+            return cacheAndReturn(JSON.stringify({ status: 'SUCCESS: Reply draft ready.', draft: payload }));
           }
           case 'forwardEmail': {
             const forwardEmailId = args.emailId || store.selectedEmailId;
             const targetEmail = store.emails.find(e => e.id === forwardEmailId);
-            if (!targetEmail) return 'Error: No email selected to forward.';
+            if (!targetEmail) return cacheAndReturn('Error: No email selected to forward.');
             
             const forwardSubject = targetEmail.subject.startsWith('Fwd:') ? targetEmail.subject : `Fwd: ${targetEmail.subject}`;
-            store.setComposeData({ to: args.to || '', subject: forwardSubject, body: args.body || '' });
-            store.setComposeOpen(true);
-            return 'SUCCESS: Forward modal opened.';
+            // Build forwarded body with original message content
+            const originalBodyText = (() => {
+              const temp = document.createElement('div');
+              temp.innerHTML = targetEmail.body;
+              temp.querySelectorAll('script, style').forEach(el => el.remove());
+              return (temp.textContent || temp.innerText || '').replace(/\s+/g, ' ').trim();
+            })();
+            const forwardedContent = `${args.body || ''}\n\n---------- Forwarded message ----------\nFrom: ${targetEmail.from.name || targetEmail.from.email} <${targetEmail.from.email}>\nDate: ${new Date(targetEmail.date).toLocaleString()}\nSubject: ${targetEmail.subject}\n\n${originalBodyText}`;
+            const payload = { to: args.to || '', subject: forwardSubject, body: forwardedContent };
+            store.setComposeData(payload);
+            return cacheAndReturn(JSON.stringify({ status: 'SUCCESS: Forward draft ready.', draft: payload }));
           }
           case 'filterByLabel':
             store.setActiveFolder(args.label);
             store.setSelectedEmailId(null);
-            return 'SUCCESS: Filtered inbox.';
+            return cacheAndReturn('SUCCESS: Filtered inbox.');
           case 'filterByCategory':
             store.setActiveCategory(args.category);
-            store.setActiveFolder('inbox'); // Always switch to inbox when filtering by category
+            store.setActiveFolder('inbox');
             store.setSelectedEmailId(null);
-            return 'SUCCESS: Switched category view.';
+            return cacheAndReturn('SUCCESS: Switched category view.');
           case 'archiveEmail':
             if (store.selectedEmailId === args.emailId) {
               store.setSelectedEmailId(null);
             }
-            return 'SUCCESS: Archived email.';
+            return cacheAndReturn('SUCCESS: Archived email.');
           case 'deleteEmail':
             await trashEmailAction(args.emailId);
             if (store.selectedEmailId === args.emailId) {
               store.setSelectedEmailId(null);
             }
-            // Filter out the deleted email from the local store immediately for snappier UI
             store.setEmails(store.emails.filter(e => e.id !== args.emailId));
-            return 'SUCCESS: Moved email to bin.';
+            return cacheAndReturn('SUCCESS: Moved email to bin.');
           case 'restoreEmail':
             await untrashEmailAction(args.emailId);
             if (store.selectedEmailId === args.emailId) {
               store.setSelectedEmailId(null);
             }
-            // Filter out the restored email from the bin view immediately
             store.setEmails(store.emails.filter(e => e.id !== args.emailId));
-            return 'SUCCESS: Restored email to inbox.';
+            return cacheAndReturn('SUCCESS: Restored email to inbox.');
           case 'markAsRead':
-            return 'SUCCESS: Marked email as read.';
+            return cacheAndReturn('SUCCESS: Marked email as read.');
 
           default:
-            return 'Tool executed';
+            return cacheAndReturn('Tool executed');
         }
       } catch (error: any) {
-        return 'Error executing tool: ' + (error.message || 'Unknown error');
+        return cacheAndReturn('Error executing tool: ' + (error.message || 'Unknown error'));
       }
     },
     messages: [
@@ -251,7 +292,8 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
     filterByCategory: '📑 Switched category',
     archiveEmail: '📦 Archived email',
     markAsRead: '✓ Marked as read',
-    sendEmail: '🚀 Sent email',
+    sendEmail: '📤 Sent email',
+    sendDraft: '📤 Sending draft...',
     summarizeEmail: '✨ Summarized email',
   };
 
@@ -306,8 +348,19 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
             }
             
             const toolParts = msg.parts?.filter((p: any) => p.type === 'tool-invocation' || (typeof p.type === 'string' && p.type.startsWith('tool-') && p.type !== 'tool-invocation')) || [];
-            if (msg.role === 'assistant' && msg.parts?.length) {
-              console.log('[Chat UI] Message parts types:', msg.parts.map((p: any) => ({ type: p.type, toolName: p.toolName, state: p.state, hasResult: !!p.result, hasOutput: !!p.output })));
+            if (msg.role === 'assistant' && toolParts.length > 0) {
+              console.log(`[DEBUG] msg.id=${msg.id}, msg.role=${msg.role}`);
+              console.log(`[DEBUG] msg keys:`, Object.keys(msg));
+              console.log(`[DEBUG] toolParts count: ${toolParts.length}`);
+              toolParts.forEach((p: any, i: number) => {
+                console.log(`[DEBUG] toolPart[${i}] ALL keys:`, Object.keys(p));
+                console.log(`[DEBUG] toolPart[${i}] FULL:`, JSON.stringify(p, null, 2));
+              });
+              if (msg.toolInvocations) {
+                console.log(`[DEBUG] msg.toolInvocations:`, JSON.stringify(msg.toolInvocations, null, 2));
+              } else {
+                console.log(`[DEBUG] msg.toolInvocations is UNDEFINED`);
+              }
             }
             const hasContent = text.trim().length > 0 || toolParts.length > 0;
 
@@ -329,8 +382,12 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
                   {msg.role === 'assistant' && toolParts.map((part: any) => {
                     // Extract toolName: could be part.toolName or derived from part.type ('tool-summarizeEmail' → 'summarizeEmail')
                     const toolName = part.toolName || (part.type?.startsWith('tool-') ? part.type.slice(5) : part.type);
-                    const toolOutput = part.result ?? part.output;
                     const toolKey = part.toolCallId || part.id || toolName;
+                    
+                    // The AI SDK doesn't populate output for client-handled tools, so read from our cache
+                    let toolOutput = part.output ?? (part.toolCallId ? toolResultsCache.current[part.toolCallId] : undefined);
+                    // Use 'input' instead of 'args' — that's how this SDK version names it
+                    const toolArgs = part.args || part.input || {};
                     
                     // For summarizeEmail, render the full summary output inline
                     if (toolName === 'summarizeEmail' && toolOutput) {
@@ -350,6 +407,126 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
                       );
                     }
                     const isError = typeof toolOutput === 'string' && toolOutput.startsWith('Error');
+                    
+                    if ((toolName === 'composeEmail' || toolName === 'replyToEmail' || toolName === 'forwardEmail') && (toolArgs.to || toolArgs.subject || toolArgs.body)) {
+                      let draftData = { to: toolArgs.to, subject: toolArgs.subject, body: toolArgs.body };
+                      try {
+                        if (typeof toolOutput === 'string' && toolOutput.startsWith('{')) {
+                          const parsed = JSON.parse(toolOutput);
+                          if (parsed.draft) {
+                            draftData = parsed.draft;
+                          }
+                        }
+                      } catch (e) {
+                        // fallback to args
+                      }
+                      
+                      return (
+                        <div key={toolKey} className="animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-xl overflow-hidden border border-primary/15 shadow-sm">
+                          {/* Header */}
+                          <div className={cn(
+                            "flex items-center justify-between px-3 py-2 text-xs font-semibold",
+                            isError ? "bg-red-500/10 text-red-600" : "bg-primary/10 text-primary"
+                          )}>
+                            <div className="flex items-center gap-1.5">
+                              {toolLabels[toolName] || '✨ Draft Preview'}
+                            </div>
+                            <button
+                              onClick={() => {
+                                const lastUserMsg = messages.filter(m => m.role === 'user').pop();
+                                if (lastUserMsg) {
+                                  sendMessage({ role: 'user', content: lastUserMsg.content as string, parts: [] } as any);
+                                }
+                              }}
+                              title="Regenerate draft"
+                              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {/* Body */}
+                          <div className={cn(
+                            "border-t px-3.5 py-3 text-xs space-y-2 bg-background",
+                            isError ? "border-red-500/20" : "border-primary/10"
+                          )}>
+                            <div className="flex gap-2 items-baseline">
+                              <span className="text-muted-foreground font-medium w-14 shrink-0">To:</span>
+                              <span className="font-semibold text-foreground truncate">{draftData.to || '(Original Sender)'}</span>
+                            </div>
+                            <div className="flex gap-2 items-baseline border-b border-border/60 pb-2">
+                              <span className="text-muted-foreground font-medium w-14 shrink-0">Subject:</span>
+                              <span className="font-semibold text-foreground truncate">{draftData.subject || '(No Subject)'}</span>
+                            </div>
+                            <p className="whitespace-pre-wrap text-foreground/80 pt-0.5 leading-relaxed">{draftData.body}</p>
+                          </div>
+                          {isError && (
+                            <div className="text-xs font-medium text-red-500 px-3.5 py-2 bg-red-500/5 border-t border-red-500/10">{toolOutput}</div>
+                          )}
+                          {/* Actions */}
+                          {!isError && (
+                            <div className="flex items-center gap-2 border-t border-primary/10 bg-muted/30 px-3 py-2">
+                              <button
+                                onClick={() => setSendConfirmDraft(draftData)}
+                                className="flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-[11px] font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97]"
+                              >
+                                <Send className="h-3 w-3" />
+                                Send
+                              </button>
+                              <button
+                                onClick={() => {
+                                  store.setComposeData({ to: draftData.to, subject: draftData.subject, body: draftData.body });
+                                  store.setComposeOpen(true);
+                                }}
+                                className="flex items-center gap-1.5 rounded-lg bg-background px-3.5 py-1.5 text-[11px] font-medium text-foreground transition-all hover:bg-muted border border-border/60 active:scale-[0.97]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Edit
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+                    if (toolName === 'searchEmails' && toolOutput) {
+                      let parsedResult = null;
+                      try {
+                        if (typeof toolOutput === 'string' && toolOutput.startsWith('{')) {
+                          parsedResult = JSON.parse(toolOutput);
+                        } else if (typeof toolOutput === 'object' && toolOutput.results) {
+                          parsedResult = toolOutput;
+                        }
+                      } catch (e) {}
+
+                      if (parsedResult?.results && parsedResult.results.length > 0) {
+                        return (
+                          <div key={toolKey} className="space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                            <div className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs text-primary font-medium">
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Found {parsedResult.results.length} emails for &quot;{toolArgs?.query}&quot;
+                            </div>
+                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                              {parsedResult.results.map((email: any) => (
+                                <div 
+                                  key={email.id} 
+                                  onClick={() => store.setSelectedEmailId(email.id)}
+                                  className="rounded-xl border border-border bg-background p-3 text-left transition-all hover:border-primary/50 hover:shadow-md cursor-pointer space-y-1.5 group"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-sm text-foreground truncate group-hover:text-primary transition-colors">{email.from}</span>
+                                    <span className="text-[10px] text-muted-foreground shrink-0">
+                                      {formatDistanceToNow(new Date(email.date), { addSuffix: true })}
+                                    </span>
+                                  </div>
+                                  <div className="font-medium text-xs text-foreground truncate">{email.subject}</div>
+                                  <div className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{email.snippet}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }
+                    }
+
                     return (
                     <div
                       key={toolKey}
@@ -440,6 +617,78 @@ export function ChatSidebar({ isOpen, onToggle }: ChatSidebarProps) {
           </div>
         </div>
       </div>
+
+      {/* Send Confirmation Dialog */}
+      {sendConfirmDraft && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-[340px] rounded-2xl border border-border bg-background shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+              <Send className="h-4 w-4 text-primary" />
+              <h3 className="text-sm font-semibold text-foreground">Send Email</h3>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <p className="text-xs text-muted-foreground">Are you sure you want to send this email?</p>
+              <div className="rounded-lg border border-border bg-muted/50 p-3 text-xs space-y-1.5">
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground font-medium w-12 shrink-0">To:</span>
+                  <span className="font-semibold text-foreground truncate">{sendConfirmDraft.to}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground font-medium w-12 shrink-0">Subject:</span>
+                  <span className="font-semibold text-foreground truncate">{sendConfirmDraft.subject}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+              <button
+                onClick={() => setSendConfirmDraft(null)}
+                disabled={isSendingDraft}
+                className="rounded-lg border border-border bg-muted px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  setIsSendingDraft(true);
+                  try {
+                    const formattedBody = sendConfirmDraft.body.replace(/\n/g, '<br/>');
+                    await sendEmailAction(sendConfirmDraft.to, sendConfirmDraft.subject, formattedBody);
+                    setSendConfirmDraft(null);
+                    // Add a system-like toast
+                    const successDiv = document.createElement('div');
+                    successDiv.className = 'fixed top-4 right-4 z-[200] bg-green-500 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-lg animate-in slide-in-from-top-2 duration-300';
+                    successDiv.textContent = '✓ Email sent successfully!';
+                    document.body.appendChild(successDiv);
+                    setTimeout(() => successDiv.remove(), 3000);
+                  } catch (err: any) {
+                    const errorDiv = document.createElement('div');
+                    errorDiv.className = 'fixed top-4 right-4 z-[200] bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-lg';
+                    errorDiv.textContent = `✗ Failed to send: ${err.message}`;
+                    document.body.appendChild(errorDiv);
+                    setTimeout(() => errorDiv.remove(), 4000);
+                  } finally {
+                    setIsSendingDraft(false);
+                  }
+                }}
+                disabled={isSendingDraft}
+                className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              >
+                {isSendingDraft ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3 w-3" />
+                    Confirm Send
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

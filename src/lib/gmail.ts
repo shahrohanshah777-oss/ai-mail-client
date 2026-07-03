@@ -20,12 +20,13 @@ function getHeader(
  *   - "<john@example.com>"
  */
 function parseEmailAddress(raw: string): { name: string; email: string } {
-  const match = raw.match(/^(?:"?(.+?)"?\s*)?<?([^\s<>]+@[^\s<>]+)>?$/);
-  if (match) {
-    return {
-      name: match[1]?.trim() || match[2],
-      email: match[2],
-    };
+  const bracketMatch = raw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (bracketMatch) {
+    let name = bracketMatch[1].trim();
+    if (name.startsWith('"') && name.endsWith('"')) {
+      name = name.slice(1, -1);
+    }
+    return { name: name || bracketMatch[2], email: bracketMatch[2] };
   }
   return { name: raw, email: raw };
 }

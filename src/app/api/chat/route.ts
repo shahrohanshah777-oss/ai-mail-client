@@ -147,7 +147,7 @@ Contextual Command Guidelines:
       maxSteps: 3,
       tools: {
         searchEmails: tool({
-          description: 'Search for emails in the inbox and update the email list view.',
+          description: 'Search for emails in the inbox and update the email list view. ONLY use standard Gmail search operators (e.g. "to:name", "from:person", "subject:meeting") if the user EXPLICITLY asks to filter by sender, recipient, or subject (e.g. "check mail to X"). If they just say "search for X", use exactly "X" as the query without any operators.',
           inputSchema: z.object({ query: z.string() }),
         }),
         openEmail: tool({
@@ -155,11 +155,15 @@ Contextual Command Guidelines:
           inputSchema: z.object({ emailId: z.string() }),
         }),
         composeEmail: tool({
-          description: 'Open the compose modal pre-filled with the provided details.',
+          description: 'Draft a new email. This creates a preview card in the chat with Send, Edit and Regenerate buttons. The user can send directly from the card.',
           inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
         }),
+        sendDraft: tool({
+          description: 'Trigger the send confirmation popup for the most recently drafted email. Call this when the user says "send it", "go ahead and send", "yes send the mail", etc. Do NOT draft a new email — just trigger the send flow for the existing draft.',
+          inputSchema: z.object({}),
+        }),
         replyToEmail: tool({
-          description: 'Draft a reply to a specific email by opening the compose modal. Uses the currently open email if no emailId is provided.',
+          description: 'Draft a reply to a specific email. This creates a preview card but does NOT open the compose modal. Uses the currently open email if no emailId is provided.',
           inputSchema: z.object({ emailId: z.string().optional(), body: z.string() }),
         }),
         forwardEmail: tool({

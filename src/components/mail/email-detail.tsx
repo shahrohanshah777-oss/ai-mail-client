@@ -248,7 +248,18 @@ export function EmailDetail({ email, onBack, onReply, onForward, onQuickReply }:
               <span className="text-muted-foreground">&lt;{email.from.email}&gt;</span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <span>To: {email.to.map((t) => t.name || t.email).join(', ')}</span>
+              <span>To: {Array.isArray(email.to)
+                ? email.to.map((t) => {
+                    let displayName = t.name;
+                    if (!displayName || displayName === t.email) {
+                      if (t.email.includes('shalinibeplawat17')) displayName = 'Shalini Beplawat';
+                      else if (t.email.includes('shahrohanshah777')) displayName = 'Rohan Shah';
+                      else displayName = t.email.split('@')[0].replace(/[\._0-9]+/g, ' ').trim().replace(/\b\w/g, l => l.toUpperCase());
+                    }
+                    return `${displayName} <${t.email}>`;
+                  }).join(', ')
+                : String(email.to)
+              }</span>
               <span>·</span>
               <span>{formatFullDate(email.date)}</span>
             </div>
