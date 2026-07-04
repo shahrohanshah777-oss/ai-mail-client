@@ -107,14 +107,13 @@ Open `http://localhost:3000` and sign in with the dummy/actual Google account.
 
 ## Demo
 
-*(Note: Replace placeholders below with actual paths to your demo assets)*
 
-1. **AI Controlling the Compose Modal**
-   `![AI Compose Demo](./docs/ai-compose.mp4)`
-2. **AI Filtering and UI Updates**
-   `![AI Filter Demo](./docs/ai-ui-control.mp4)`
-3. **UI features (Human-in-the-loop Send)**
-   `![UI Features](./docs/ui-features.mp4)`
+1. **AI Controlling the Compose Modal** ------------------------
+                                                               |
+2. **AI Filtering and UI Updates** -----------------------------------------> https://drive.google.com/drive/folders/1qnR1Wp-OSybv6SS0-DW6W0f2gvYVW7mK?usp=sharing
+                                                               |
+3. **UI features (Human-in-the-loop Send)**---------------------
+   
 
 ---
 
