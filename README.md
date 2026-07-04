@@ -4,7 +4,7 @@ This repository contains my submission for the Processity AI-Powered Mail Web Ap
 
 M'ai'L is an intelligent email client built with Next.js that connects to a real Gmail account. It features an integrated AI assistant (powered locally by Ollama) that can control the UI programmatically—composing emails, navigating views, and executing actions based on natural language commands.
 
-![Architecture](./docs/architecture.png)
+![Architecture](architecture.png)
 
 ##  How to Set It Up and Run It Locally
 
@@ -108,12 +108,13 @@ Open `http://localhost:3000` and sign in with the dummy/actual Google account.
 ## Demo
 
 
-1. **AI Controlling the Compose Modal** ------------------------
-                                                               |
-2. **AI Filtering and UI Updates** -----------------------------------------> https://drive.google.com/drive/folders/1qnR1Wp-OSybv6SS0-DW6W0f2gvYVW7mK?usp=sharing
-                                                               |
-3. **UI features (Human-in-the-loop Send)**---------------------
-   
+1. **AI Controlling the Compose Modal** 
+                                                               
+2. **AI Filtering and UI Updates** 
+                                                               
+3. **UI features (Human-in-the-loop Send)**
+
+https://drive.google.com/drive/folders/1qnR1Wp-OSybv6SS0-DW6W0f2gvYVW7mK?usp=sharing
 
 ---
 
