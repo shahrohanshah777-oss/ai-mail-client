@@ -23,25 +23,15 @@ npm install
 ### 2. Environment Variables
 Create a `.env.local` file in the root directory.
 
-> **⚠️ Security Note:** I am providing my active Google Cloud API keys below strictly for your convenience during this review, as this is a private repository. In a real-world scenario, these would never be committed to source control and would be injected via a CI/CD pipeline or Secrets Manager.
-
 ```env
-NEXTAUTH_URL=http://localhost:3000
-AUTH_SECRET=7f8a9e2bc3d4f5a6b7c8d9e0f1a2b3c4
+NEXTAUTH_URL=
+AUTH_SECRET=
 
-GOOGLE_CLIENT_ID=300329553344-uh03l4fdkneijf338fi557i5uuv3gong.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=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
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
 ```
 
 ### 3. Test Account Login
-To eliminate friction during your review, the application is pre-configured to accept the following dummy Google account:
-- **Email:** `hiringtasktestid@gmail.com`
-- **Password:** `hiring_ai_mail`
-
-When you run the app, simply log in with these credentials to skip all Google Cloud setup.
-
-<details>
-<summary><strong>Alternative: Configure your own Google Cloud Console (Optional)</strong></summary>
 
 If you prefer not to use the dummy test account, you can set up your own GCP project:
 1. Go to the [Google Cloud Console](https://console.cloud.google.com/).
