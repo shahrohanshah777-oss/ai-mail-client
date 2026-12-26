@@ -2,8 +2,12 @@
 
 import { useEffect, useRef } from 'react';
 import { useEmailStore } from '@/stores/emailStore';
-import { classifyEmailsAction, EmailClassification } from '@/app/actions/ai';
+import { requestClassification } from '@/lib/ai-client';
+import type { EmailClassification } from '@/lib/ai-tasks';
 import { useSession } from 'next-auth/react';
+
+/** Small batches let chat requests run in between when the model is slow. */
+const BATCH_SIZE = 5;
 
 export function useEmailClassifier() {
   const { status } = useSession();
@@ -58,38 +62,39 @@ export function useEmailClassifier() {
 
       console.log('[Classifier] Triggering classification for:', payload.map(p => p.subject));
 
-      // Call the server action
-      classifyEmailsAction(payload)
-        .then((classifications: EmailClassification[]) => {
-          console.log('[Classifier] Received classifications:', classifications);
-          if (classifications.length > 0) {
-            // Update localStorage cache
-            const cachedCategoriesRaw = localStorage.getItem('ai_email_categories');
-            const cachedCategories = cachedCategoriesRaw ? JSON.parse(cachedCategoriesRaw) : {};
-            classifications.forEach(c => {
-              cachedCategories[c.id] = c.category;
-            });
-            localStorage.setItem('ai_email_categories', JSON.stringify(cachedCategories));
+      const applyCategories = (classifications: EmailClassification[]) => {
+        if (classifications.length === 0) return;
 
-            // Update the store with the new categories
-            setEmails((prev) =>
-              prev.map((email) => {
-                const classification = classifications.find((c) => c.id === email.id);
-                if (classification) {
-                  return { ...email, aiCategory: classification.category };
-                }
-                return email;
-              })
-            );
-          }
-        })
-        .catch((error) => {
-          console.error('Error classifying emails:', error);
-        })
-        .finally(() => {
-          // Remove from the classifying ref
-          unclassifiedEmails.forEach((e) => classifyingRef.current.delete(e.id));
+        // Update localStorage cache
+        const cachedCategoriesRaw = localStorage.getItem('ai_email_categories');
+        const cachedCategories = cachedCategoriesRaw ? JSON.parse(cachedCategoriesRaw) : {};
+        classifications.forEach(c => {
+          cachedCategories[c.id] = c.category;
         });
+        localStorage.setItem('ai_email_categories', JSON.stringify(cachedCategories));
+
+        // Update the store with the new categories
+        setEmails((prev) =>
+          prev.map((email) => {
+            const classification = classifications.find((c) => c.id === email.id);
+            return classification ? { ...email, aiCategory: classification.category } : email;
+          })
+        );
+      };
+
+      const classifyInBatches = async () => {
+        try {
+          for (let i = 0; i < payload.length; i += BATCH_SIZE) {
+            applyCategories(await requestClassification(payload.slice(i, i + BATCH_SIZE)));
+          }
+        } catch (error) {
+          console.error('Error classifying emails:', error);
+        } finally {
+          // Allow any that failed to be retried later
+          unclassifiedEmails.forEach((e) => classifyingRef.current.delete(e.id));
+        }
+      };
+      classifyInBatches();
     }, 500);
 
     return () => clearTimeout(timeoutId);

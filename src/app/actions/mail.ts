@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/lib/auth';
-import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread, toggleStarMessage, createDraft, emptyTrash } from '@/lib/gmail';
+import { folderToGmailLabel, listMessages, getMessages, markMessageAsRead, sendEmail, getProfile, getHistory, watchMailbox, markMessageAsUnread, trashMessage, untrashMessage, getThread, toggleStarMessage, createDraft, emptyTrash, archiveMessage } from '@/lib/gmail';
 import { Email } from '@/types/email';
 import { mockEmails } from '@/lib/mock-data';
 
@@ -108,6 +108,20 @@ export async function markEmailAsUnreadAction(messageId: string): Promise<void> 
   } catch (error) {
     console.error('Failed to mark email as unread:', error);
     throw new Error('Failed to mark email as unread');
+  }
+}
+
+export async function archiveEmailAction(messageId: string): Promise<void> {
+  if (process.env.E2E_TEST === 'true') return;
+  try {
+    const session = await auth();
+    if (!session?.accessToken) {
+      throw new Error('Not authenticated');
+    }
+    await archiveMessage(session.accessToken, messageId);
+  } catch (error) {
+    console.error('Failed to archive email:', error);
+    throw new Error('Failed to archive email');
   }
 }
 

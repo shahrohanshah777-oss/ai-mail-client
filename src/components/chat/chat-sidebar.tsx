@@ -6,7 +6,8 @@ import { DefaultChatTransport } from 'ai';
 import { Bot, Send, PanelRightClose, Sparkles, Loader2, RotateCcw, CheckCircle2, X, RefreshCw, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEmailStore } from '@/stores/emailStore';
-import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction, toggleStarEmailAction } from '@/app/actions/mail';
+import { sendEmailAction, trashEmailAction, untrashEmailAction, fetchEmailsAction, toggleStarEmailAction, archiveEmailAction, markEmailAsReadAction } from '@/app/actions/mail';
+import type { ComposeData } from '@/components/mail/compose-modal';
 import { formatDistanceToNow } from 'date-fns';
 
 import { Sheet, SheetContent } from '@/components/ui/sheet';
@@ -26,7 +27,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
   const [summarizedCount, setSummarizedCount] = useState(0);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const toolResultsCache = useRef<Record<string, any>>({});
-  const [sendConfirmDraft, setSendConfirmDraft] = useState<{ to: string; subject: string; body: string } | null>(null);
+  const [sendConfirmDraft, setSendConfirmDraft] = useState<(ComposeData & { to: string; subject: string; body: string }) | null>(null);
   const [isSendingDraft, setIsSendingDraft] = useState(false);
 
   const store = useEmailStore();
@@ -144,7 +145,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             if (!draft || (!draft.to && !draft.subject && !draft.body)) {
               return cacheAndReturn('Error: No draft found. Please compose or draft an email first.');
             }
-            setSendConfirmDraft({ to: draft.to || '', subject: draft.subject || '', body: draft.body || '' });
+            setSendConfirmDraft({ ...draft, to: draft.to || '', subject: draft.subject || '', body: draft.body || '' });
             return cacheAndReturn('SUCCESS: Send confirmation popup opened.');
           }
           case 'replyToEmail': {
@@ -153,7 +154,15 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             if (!targetEmail) return cacheAndReturn('Error: No email selected to reply to.');
             
             const replySubject = targetEmail.subject.startsWith('Re:') ? targetEmail.subject : `Re: ${targetEmail.subject}`;
-            const payload = { to: targetEmail.from.email, subject: replySubject, body: args.body || '' };
+            const payload = {
+              to: targetEmail.from.email,
+              subject: replySubject,
+              body: args.body || '',
+              // Keep the reply in the original Gmail thread
+              inReplyTo: targetEmail.messageId,
+              references: targetEmail.messageId,
+              threadId: targetEmail.threadId,
+            };
             store.setComposeData(payload);
             return cacheAndReturn(JSON.stringify({ status: 'SUCCESS: Reply draft ready.', draft: payload }));
           }
@@ -185,8 +194,15 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             store.setSelectedEmailId(null);
             return cacheAndReturn('SUCCESS: Switched category view.');
           case 'archiveEmail':
-            if (store.selectedEmailId === args.emailId) {
-              store.setSelectedEmailId(null);
+            await archiveEmailAction(args.emailId);
+            if (store.activeFolder === 'inbox') {
+              store.setEmails(prev => prev.filter(e => e.id !== args.emailId));
+              if (store.selectedEmailId === args.emailId) {
+                store.setSelectedEmailId(null);
+                store.setActiveThread(null);
+              }
+            } else {
+              store.setEmails(prev => prev.map(e => e.id === args.emailId ? { ...e, labels: e.labels.filter(l => l !== 'INBOX') } : e));
             }
             return cacheAndReturn('SUCCESS: Archived email.');
           case 'deleteEmail':
@@ -204,6 +220,8 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
             store.setEmails(store.emails.filter(e => e.id !== args.emailId));
             return cacheAndReturn('SUCCESS: Restored email to inbox.');
           case 'markAsRead':
+            await markEmailAsReadAction(args.emailId);
+            store.setEmails(prev => prev.map(e => e.id === args.emailId ? { ...e, isRead: true, labels: e.labels.filter(l => l !== 'UNREAD') } : e));
             return cacheAndReturn('SUCCESS: Marked email as read.');
           case 'starEmail':
             await toggleStarEmailAction(args.emailId, true);
@@ -419,7 +437,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                     const isError = typeof toolOutput === 'string' && toolOutput.startsWith('Error');
                     
                     if ((toolName === 'composeEmail' || toolName === 'replyToEmail' || toolName === 'forwardEmail') && (toolArgs.to || toolArgs.subject || toolArgs.body)) {
-                      let draftData = { to: toolArgs.to, subject: toolArgs.subject, body: toolArgs.body };
+                      let draftData: ComposeData & { to: string; subject: string; body: string } = { to: toolArgs.to, subject: toolArgs.subject, body: toolArgs.body };
                       try {
                         if (typeof toolOutput === 'string' && toolOutput.startsWith('{')) {
                           const parsed = JSON.parse(toolOutput);
@@ -484,7 +502,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                               </button>
                               <button
                                 onClick={() => {
-                                  store.setComposeData({ to: draftData.to, subject: draftData.subject, body: draftData.body });
+                                  store.setComposeData(draftData);
                                   store.setComposeOpen(true);
                                 }}
                                 className="flex items-center gap-1.5 rounded-lg bg-background px-3.5 py-1.5 text-[11px] font-medium text-foreground transition-all hover:bg-muted border border-border/60 active:scale-[0.97]"
@@ -550,7 +568,7 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                       ) : (
                         <CheckCircle2 className="h-3 w-3 text-green-500" />
                       )}
-                      {toolLabels[toolName] || `Executed ${toolName}`}
+                      {isError ? toolOutput : toolLabels[toolName] || `Executed ${toolName}`}
                     </div>
                     );
                   })}
@@ -702,7 +720,11 @@ export function ChatSidebar({ isOpen, onToggle, isMobile }: ChatSidebarProps) {
                   setIsSendingDraft(true);
                   try {
                     const formattedBody = sendConfirmDraft.body.replace(/\n/g, '<br/>');
-                    await sendEmailAction(sendConfirmDraft.to, sendConfirmDraft.subject, formattedBody);
+                    await sendEmailAction(sendConfirmDraft.to, sendConfirmDraft.subject, formattedBody, {
+                      inReplyTo: sendConfirmDraft.inReplyTo,
+                      references: sendConfirmDraft.references,
+                      threadId: sendConfirmDraft.threadId,
+                    });
                     setSendConfirmDraft(null);
                     // Add a system-like toast
                     const successDiv = document.createElement('div');

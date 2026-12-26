@@ -447,6 +447,30 @@ export async function markMessageAsUnread(
 }
 
 /**
+ * Archive a message by removing the INBOX label.
+ */
+export async function archiveMessage(
+  accessToken: string,
+  messageId: string,
+): Promise<void> {
+  const res = await fetch(`${GMAIL_API_BASE}/messages/${messageId}/modify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      removeLabelIds: ['INBOX'],
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API error (${res.status}): ${JSON.stringify(error)}`);
+  }
+}
+
+/**
  * Toggle the STARRED label on a message.
  */
 export async function toggleStarMessage(

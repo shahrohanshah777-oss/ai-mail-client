@@ -26,7 +26,7 @@ import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatFullDate, formatRelativeDate } from '@/lib/format';
 import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction, toggleStarEmailAction, sendEmailAction } from '@/app/actions/mail';
-import { summarizeEmailAction } from '@/app/actions/ai';
+import { requestSummary } from '@/lib/ai-client';
 import { toast } from 'sonner';
 import { useEmailStore } from '@/stores/emailStore';
 import {
@@ -182,7 +182,7 @@ export function ThreadView({ thread, isLoading, onBack, onReply, onForward, onQu
     setSummary(null);
     setIsSummaryCollapsed(false);
     try {
-      const result = await summarizeEmailAction({
+      const result = await requestSummary({
         subject: latestEmail.subject,
         sender: latestEmail.from.name || latestEmail.from.email,
         body: latestEmail.body,
