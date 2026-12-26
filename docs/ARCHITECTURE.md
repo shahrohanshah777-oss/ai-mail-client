@@ -48,9 +48,8 @@ sequenceDiagram
 | `searchEmails`, `openEmail`, `filterByLabel`, `filterByCategory` | Change what is on screen |
 | `composeEmail`, `replyToEmail`, `forwardEmail` | Create a draft card |
 | `sendDraft` | Opens the send confirmation; does not send |
-| `deleteEmail`, `restoreEmail`, `starEmail`, `unstarEmail` | Change Gmail immediately |
+| `archiveEmail`, `markAsRead`, `deleteEmail`, `restoreEmail`, `starEmail`, `unstarEmail` | Change Gmail immediately |
 | `summarizeEmail` | Runs on the server and returns a summary |
-| `archiveEmail`, `markAsRead` | Not implemented: they report success but don't change Gmail |
 
 To add a tool, define it in `src/app/api/chat/route.ts` and handle it in `onToolCall` in `chat-sidebar.tsx`.
 

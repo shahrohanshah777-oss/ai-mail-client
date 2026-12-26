@@ -192,7 +192,7 @@ Contextual Command Guidelines:
           inputSchema: z.object({ emailId: z.string() }),
         }),
         markAsRead: tool({
-          description: 'Toggle the read status of an email (mark as read).',
+          description: 'Mark a specific email as read.',
           inputSchema: z.object({ emailId: z.string() }),
         }),
         starEmail: tool({

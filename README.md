@@ -10,7 +10,7 @@ An AI-assisted Gmail client. Ask the assistant to find, summarize, draft or file
 
 ## Features
 
-- **An assistant that controls the UI.** It can search, open emails, switch folders and categories, star, delete, restore, and draft new messages, replies and forwards.
+- **An assistant that controls the UI.** It can search, open emails, switch folders and categories, star, archive, mark as read, delete, restore, and draft new messages, replies and forwards.
 - **You approve every send.** The assistant only prepares drafts. Nothing it writes is sent until you confirm.
 - **AI help while reading.** One-click summaries, suggested replies, and automatic inbox categories.
 - **A working Gmail client.** Threads, compose, reply, forward, drafts, search, stars and bin, using your real mailbox.
@@ -23,7 +23,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Zustand, Auth.js 
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 20.9 or later, a Google account, and [Ollama](https://ollama.com/download) with a free Ollama account.
+You need [Node.js](https://nodejs.org) 20.9 or later, a Google account, and [Ollama](https://ollama.com/download) with an Ollama account. The default cloud model may need [usage credits or a paid plan](https://ollama.com/pricing).
 
 ### 1. Install
 
@@ -112,7 +112,7 @@ To keep AI processing on your own machine, [use a local model](docs/ARCHITECTURE
 ## Testing
 
 ```bash
-npx vitest run src        # unit tests
+npm test                  # unit tests
 npx playwright install    # first time only
 npm run test:e2e          # end-to-end tests
 ```
@@ -126,13 +126,11 @@ The end-to-end tests build the app and use sample emails, so they don't need a G
 | Google shows `redirect_uri_mismatch` | Check that the redirect URI exactly matches the one in step 2 |
 | Google shows `access_denied` | Add your account as a test user on the OAuth consent screen |
 | "Failed to fetch emails" | Check that the Gmail API is enabled, then sign out and back in |
-| The assistant doesn't respond | Run `ollama run minimax-m3:cloud "hello"` to check that Ollama is running and signed in |
+| The assistant doesn't respond | Run `ollama run minimax-m3:cloud "hello"` to check that Ollama is running and signed in. A `402` error means your account needs credits or a plan |
 
 ## Known limitations
 
 - Attachments are detected but can't be opened or downloaded.
-- The assistant's "archive" and "mark as read" commands report success but don't change anything in Gmail yet.
-- Replies sent from the assistant's draft card go out as new messages instead of joining the original thread.
 - The app is designed for local use. See [Before deploying](docs/ARCHITECTURE.md#before-deploying).
 
 ## Roadmap
