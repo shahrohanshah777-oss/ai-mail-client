@@ -23,7 +23,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Zustand, Auth.js 
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 20.9 or later, a Google account, and [Ollama](https://ollama.com/download) with an Ollama account. The default cloud model may need [usage credits or a paid plan](https://ollama.com/pricing).
+You need [Node.js](https://nodejs.org) 20.9 or later, a Google account, and [Ollama](https://ollama.com/download) 0.40.13 or later. The AI model is free and runs on your computer, without an Ollama account.
 
 ### 1. Install
 
@@ -62,6 +62,7 @@ cp .env.example .env.local
 | `AUTH_SECRET` | Yes | A random string; see below |
 | `GOOGLE_CLIENT_ID` | Yes | From step 2 |
 | `GOOGLE_CLIENT_SECRET` | Yes | From step 2 |
+| `OLLAMA_MODEL` | No | A [different Ollama model](docs/ARCHITECTURE.md#changing-the-model). The default is `lfm3:1.7b` |
 | `GMAIL_PUBSUB_TOPIC` | No | Enables [Gmail push notifications](docs/ARCHITECTURE.md#live-updates) on a deployed app |
 
 To generate `AUTH_SECRET`:
@@ -74,15 +75,14 @@ Git ignores `.env.local`. Never commit real credentials.
 
 ### 4. Set up the AI model
 
-With Ollama installed and running:
+With Ollama installed and running, download the model (about 1 GB):
 
 ```bash
-ollama signin
-ollama pull minimax-m3:cloud
+ollama pull lfm3:1.7b
 ```
 
-> [!IMPORTANT]
-> `minimax-m3:cloud` runs on Ollama's servers, not on your computer, so the email content used by AI features is sent there. See [Privacy](#privacy).
+> [!NOTE]
+> Speed depends on your computer. On a laptop without a dedicated GPU, expect the first request to take up to a minute and later ones about 10 to 20 seconds.
 
 ### 5. Run
 
@@ -103,11 +103,10 @@ Open <http://localhost:3000> and sign in with the Google account you added as a 
 ## Privacy
 
 - **Mailbox access:** the app requests full Gmail access. You can revoke it at any time from your [Google Account](https://myaccount.google.com/connections).
+- **Where AI runs:** on your own computer by default. Email content is not sent to an AI provider unless you switch to a cloud model.
 - **What the AI sees:** opening an email sends its text to the model for suggested replies. Inbox senders, subjects and snippets are sent for categorization. Chat messages include the open email and details of the first few in the list.
 - **Storage:** there is no database. AI categories are cached in your browser, and Google tokens are kept in an encrypted session cookie.
 - **Logs:** the server prints chat messages and some email subjects to its console. Remove this logging before deploying.
-
-To keep AI processing on your own machine, [use a local model](docs/ARCHITECTURE.md#changing-the-model).
 
 ## Testing
 
@@ -126,10 +125,12 @@ The end-to-end tests build the app and use sample emails, so they don't need a G
 | Google shows `redirect_uri_mismatch` | Check that the redirect URI exactly matches the one in step 2 |
 | Google shows `access_denied` | Add your account as a test user on the OAuth consent screen |
 | "Failed to fetch emails" | Check that the Gmail API is enabled, then sign out and back in |
-| The assistant doesn't respond | Run `ollama run minimax-m3:cloud "hello"` to check that Ollama is running and signed in. A `402` error means your account needs credits or a plan |
+| The assistant doesn't respond | Run `ollama run lfm3:1.7b "hello"` to check that Ollama is running and the model is installed |
+| The assistant is slow at first | Wait for the inbox to finish being categorized. This can take a minute or more the first time |
 
 ## Known limitations
 
+- The default model is small, so it can misunderstand requests or put emails in the wrong category. Check drafts before sending.
 - Attachments are detected but can't be opened or downloaded.
 - The app is designed for local use. See [Before deploying](docs/ARCHITECTURE.md#before-deploying).
 

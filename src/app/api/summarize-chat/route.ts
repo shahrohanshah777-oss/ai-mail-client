@@ -1,10 +1,5 @@
-import { createOpenAI } from '@ai-sdk/openai';
+import { aiModel } from '@/lib/ai';
 import { generateText } from 'ai';
-
-const ollama = createOpenAI({
-  baseURL: 'http://localhost:11434/v1',
-  apiKey: 'ollama',
-});
 
 export async function POST(req: Request) {
   try {
@@ -29,7 +24,7 @@ ${messages.map((m: any) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.con
 Provide ONLY the updated summary text. Do not include introductory phrases or conversational filler.`;
 
     const { text } = await generateText({
-      model: ollama('minimax-m3:cloud'),
+      model: aiModel,
       prompt,
     });
 

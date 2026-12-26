@@ -24,7 +24,7 @@ import { Email } from '@/types/email';
 import { cn } from '@/lib/utils';
 import { getInitials, getAvatarColor, formatFullDate } from '@/lib/format';
 import { trashEmailAction, markEmailAsUnreadAction, untrashEmailAction } from '@/app/actions/mail';
-import { summarizeEmailAction } from '@/app/actions/ai';
+import { requestSummary } from '@/lib/ai-client';
 import { toast } from 'sonner';
 import { useEmailStore } from '@/stores/emailStore';
 import {
@@ -133,7 +133,7 @@ export function EmailDetail({ email, onBack, onReply, onForward, onQuickReply }:
     setSummary(null);
     setIsSummaryCollapsed(false);
     try {
-      const result = await summarizeEmailAction({
+      const result = await requestSummary({
         subject: email.subject,
         sender: email.from.name || email.from.email,
         body: email.body,

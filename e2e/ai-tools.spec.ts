@@ -88,3 +88,19 @@ test('assistant reply is sent in the original thread', async ({ page }) => {
   expect(body).toContain('<mock-2@example.com>');
   await expect(page.getByText('Email sent successfully!')).toBeVisible();
 });
+
+test('email actions still work while the AI is busy', async ({ page }) => {
+  // Never answer background AI requests, as if the model were very slow
+  await page.route('**/api/ai', () => {});
+  const aiRequest = page.waitForRequest('**/api/ai');
+  await page.reload();
+  await aiRequest;
+
+  await page.getByTestId('email-item-4').click();
+  await expect(page.getByTestId('thread-subject')).toContainText('Coffee chat');
+
+  await page.getByTestId('compose-button').click();
+  await page.getByTestId('compose-to').fill('test@example.com');
+  await page.getByTestId('compose-send').click();
+  await expect(page.getByText('Email sent successfully!')).toBeVisible();
+});

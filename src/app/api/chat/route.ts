@@ -1,9 +1,4 @@
-import { createOpenAI } from '@ai-sdk/openai';
-
-const ollama = createOpenAI({
-  baseURL: 'http://localhost:11434/v1',
-  apiKey: 'ollama', // API key is ignored by Ollama
-});
+import { aiModel } from '@/lib/ai';
 import { streamText, generateText, createUIMessageStreamResponse, tool } from 'ai';
 import { z } from 'zod';
 
@@ -141,7 +136,7 @@ Contextual Command Guidelines:
 
   return createUIMessageStreamResponse({
     stream: streamText({
-      model: ollama('minimax-m3:cloud'),
+      model: aiModel,
       system: dynamicSystemPrompt,
       messages: formattedMessages,
       // @ts-ignore - maxSteps might not be in the types for this version of ai
@@ -169,7 +164,7 @@ Contextual Command Guidelines:
         }),
         forwardEmail: tool({
           description: 'Forward an email to a specific recipient. Uses the currently open email if no emailId is provided.',
-          inputSchema: z.object({ emailId: z.string().optional(), to: z.string(), body: z.string() }),
+          inputSchema: z.object({ emailId: z.string().optional(), to: z.string(), body: z.string().optional() }),
         }),
         filterByLabel: tool({
           description: 'Filter the inbox view by a specific folder (e.g. inbox, sent, drafts, starred, bin).',
@@ -214,7 +209,7 @@ Contextual Command Guidelines:
             }
             try {
               const { text } = await generateText({
-                model: ollama('minimax-m3:cloud'),
+                model: aiModel,
                 prompt: `You are a concise email summarizer. Summarize the following email in 2-4 bullet points. Be brief and focus on the key information, action items, and deadlines. Do NOT use markdown code blocks. Use plain bullet points with "•".
 
 From: ${email.from}

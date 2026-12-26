@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { generateQuickRepliesAction } from '@/app/actions/ai';
+import { requestQuickReplies } from '@/lib/ai-client';
 
 export function useQuickReplies(email: any) {
   const [replies, setReplies] = useState<string[]>([]);
@@ -23,7 +23,7 @@ export function useQuickReplies(email: any) {
       setIsGenerating(true);
       setReplies([]);
       try {
-        const generated = await generateQuickRepliesAction({
+        const generated = await requestQuickReplies({
           subject: email.subject || '',
           sender: email.from?.name || email.from?.email || '',
           body: email.body || '',

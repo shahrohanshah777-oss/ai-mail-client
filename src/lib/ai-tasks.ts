@@ -1,29 +1,22 @@
-'use server';
-
-import { createOpenAI } from '@ai-sdk/openai';
+import { aiModel } from './ai';
 import { generateText } from 'ai';
-
-const ollama = createOpenAI({
-  baseURL: 'http://localhost:11434/v1',
-  apiKey: 'ollama', // API key is ignored by Ollama
-});
 
 export interface EmailClassification {
   id: string;
   category: 'Primary' | 'Promotions' | 'Social' | 'Updates' | 'Forums' | 'Spam';
 }
 
-export async function classifyEmailsAction(
+export async function classifyEmails(
   emails: { id: string; subject: string; snippet: string; sender: string }[]
 ): Promise<EmailClassification[]> {
   if (!emails || emails.length === 0) return [];
+  if (process.env.E2E_TEST === 'true') return [];
 
   console.log('[AI Action] Classifying emails count:', emails.length);
-  console.log('[AI Action] Key present:', !!process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
   try {
     const { text } = await generateText({
-      model: ollama('minimax-m3:cloud'),
+      model: aiModel,
       prompt: `You are an AI that classifies emails. Output ONLY valid JSON containing an array of objects. Do NOT wrap it in markdown block quotes. Do NOT add any extra text.
 
       Categories: Primary, Promotions, Social, Updates, Forums, Spam.
@@ -56,7 +49,7 @@ export async function classifyEmailsAction(
   }
 }
 
-export async function summarizeEmailAction(email: {
+export async function summarizeEmail(email: {
   subject: string;
   sender: string;
   body: string;
@@ -81,7 +74,7 @@ export async function summarizeEmailAction(email: {
       .trim();
 
     const { text } = await generateText({
-      model: ollama('minimax-m3:cloud'),
+      model: aiModel,
       prompt: `You are a concise email summarizer. Summarize the following email in 2-4 bullet points. Be brief and focus on the key information, action items, and deadlines. Do NOT use markdown code blocks. Use plain bullet points with "•".
 
 From: ${email.sender}
@@ -104,7 +97,7 @@ Summary:`,
   }
 }
 
-export async function generateQuickRepliesAction(email: {
+export async function generateQuickReplies(email: {
   subject: string;
   sender: string;
   body: string;
@@ -123,7 +116,7 @@ export async function generateQuickRepliesAction(email: {
       .trim();
 
     const { text } = await generateText({
-      model: ollama('minimax-m3:cloud'),
+      model: aiModel,
       prompt: `You are an AI assistant that suggests quick replies for emails. Generate 3 short, contextually appropriate quick reply suggestions for the following email.
 Keep each reply under a sentence or two. They should be natural, varied (e.g. one positive, one neutral/negative, one asking for clarification), and ready to send.
 Output ONLY valid JSON containing an array of strings. Do NOT wrap it in markdown block quotes.

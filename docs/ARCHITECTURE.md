@@ -10,13 +10,14 @@ M'ai'L is a single Next.js app. The browser holds the interface state, the serve
 | --- | --- |
 | `src/app/page.tsx` | Main mail screen |
 | `src/app/actions/mail.ts` | Server Actions for Gmail operations |
-| `src/app/actions/ai.ts` | Categories, summaries and suggested replies |
+| `src/app/api/ai/route.ts`, `src/lib/ai-tasks.ts` | Categories, summaries and suggested replies |
 | `src/app/api/chat/route.ts` | Assistant prompt, tools and streaming |
 | `src/app/api/summarize-chat/route.ts` | Condenses older chat messages |
 | `src/app/api/events/`, `src/app/api/webhooks/gmail/` | Push notifications |
 | `src/components/chat/chat-sidebar.tsx` | Assistant panel; runs the tools |
 | `src/hooks/` | Sync, categorization and suggested replies |
 | `src/lib/gmail.ts` | Gmail REST API client |
+| `src/lib/ai.ts` | AI model configuration |
 | `src/lib/auth.ts` | Google sign-in and token refresh |
 | `src/stores/emailStore.ts` | Shared UI state (Zustand) |
 
@@ -55,6 +56,8 @@ To add a tool, define it in `src/app/api/chat/route.ts` and handle it in `onTool
 
 To keep prompts small, each request includes only the last 10 messages. Older messages are condensed into a running summary.
 
+Categories, summaries and suggested replies use `/api/ai` rather than Server Actions. Next.js runs a page's Server Actions one at a time, so a slow model would otherwise hold up opening, sending and archiving email.
+
 ## Live updates
 
 The app looks for new mail in two ways. Both use the Gmail History API to fetch only what was added since the last check.
@@ -72,13 +75,17 @@ Gmail watches expire after 7 days. The app renews the watch whenever the mail sc
 
 ## Changing the model
 
-The model name, `minimax-m3:cloud`, is set in three files:
+All AI features use the model set in `src/lib/ai.ts`. The default, `lfm3:1.7b`, is small enough for a laptop without a dedicated GPU.
 
-- `src/app/api/chat/route.ts`
-- `src/app/api/summarize-chat/route.ts`
-- `src/app/actions/ai.ts`
+To use another Ollama model, pull one that supports tool calling and set it in `.env.local`:
 
-To use a local model, pull one that supports tool calling and replace the name in all three. To use another provider, also replace the `createOpenAI` configuration in each file.
+```env
+OLLAMA_MODEL=<model-name>
+```
+
+Test a new model before using it with real email. Some small models archive or change messages when you are only chatting. Models with names ending in `cloud` run on Ollama's servers, so they receive your email content and may need a paid plan.
+
+The app turns off the model's "thinking" step to keep responses quick. To use another provider, replace the configuration in `src/lib/ai.ts`.
 
 ## Design decisions
 
